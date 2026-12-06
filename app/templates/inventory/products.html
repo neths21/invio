@@ -78,7 +78,7 @@
                                 <span class="badge badge-primary">{{ product.category.name }}</span>
                             </td>
                             <td>{{ product.supplier.name }}</td>
-                            <td>${{ "%.2f"|format(product.unit_price) }}</td>
+                            <td>{{ product.unit_price|inr }}</td>
                             <td>{{ product.quantity_in_stock }}</td>
                             <td>
                                 {% if product.quantity_in_stock <= 0 %}
@@ -114,7 +114,7 @@
                                             </div>
                                             <div class="modal-footer">
                                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                                                <form action="{{ url_for('inventory.delete_product', product_id=product.id) }}" method="POST" class="d-inline">
+                                                <form action="{{ url_for('inventory.delete_product', product_id=product.id) }}" method="POST" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                     <button type="submit" class="btn btn-danger">Delete</button>
                                                 </form>
                                             </div>
@@ -129,19 +129,32 @@
         </div>
     </div>
     <div class="card-footer">
-        <nav aria-label="Products pagination">
-            <ul class="pagination justify-content-end mb-0">
-                <li class="page-item disabled">
-                    <a class="page-link" href="#" tabindex="-1">Previous</a>
-                </li>
-                <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                <li class="page-item"><a class="page-link" href="#">2</a></li>
-                <li class="page-item"><a class="page-link" href="#">3</a></li>
-                <li class="page-item">
-                    <a class="page-link" href="#">Next</a>
-                </li>
-            </ul>
-        </nav>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-muted">
+                {% if pagination.total %}Showing {{ pagination.first }}&ndash;{{ pagination.last }} of {{ pagination.total }} products{% else %}No products found{% endif %}
+            </span>
+            {% if pagination.pages > 1 %}
+            <nav aria-label="Products pagination">
+                <ul class="pagination justify-content-end mb-0">
+                    <li class="page-item {{ 'disabled' if not pagination.has_prev }}">
+                        <a class="page-link" href="{{ url_for('inventory.products', page=pagination.prev_num, category_id=category_id) if pagination.has_prev else '#' }}">Previous</a>
+                    </li>
+                    {% for n in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+                        {% if n %}
+                        <li class="page-item {{ 'active' if n == pagination.page }}">
+                            <a class="page-link" href="{{ url_for('inventory.products', page=n, category_id=category_id) }}">{{ n }}</a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                        {% endif %}
+                    {% endfor %}
+                    <li class="page-item {{ 'disabled' if not pagination.has_next }}">
+                        <a class="page-link" href="{{ url_for('inventory.products', page=pagination.next_num, category_id=category_id) if pagination.has_next else '#' }}">Next</a>
+                    </li>
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
     </div>
 </div>
 {% endblock %}
@@ -176,7 +189,7 @@
                 const sku = row.querySelector('td:nth-child(2)').textContent.trim();
                 const category = row.querySelector('td:nth-child(3) span').textContent.trim();
                 const supplier = row.querySelector('td:nth-child(4)').textContent.trim();
-                const unitPrice = row.querySelector('td:nth-child(5)').textContent.trim().replace('$', '');
+                const unitPrice = row.querySelector('td:nth-child(5)').textContent.trim().replace(/[₹,]/g, '');
                 const stock = row.querySelector('td:nth-child(6)').textContent.trim();
                 const status = row.querySelector('td:nth-child(7) span').textContent.trim();
                 

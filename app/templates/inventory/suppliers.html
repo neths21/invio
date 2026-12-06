@@ -174,7 +174,7 @@
                                             </div>
                                             <div class="modal-footer">
                                                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                                                <form action="{{ url_for('inventory.delete_supplier', supplier_id=supplier.id) }}" method="POST" class="d-inline">
+                                                <form action="{{ url_for('inventory.delete_supplier', supplier_id=supplier.id) }}" method="POST" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                     <button type="submit" class="btn btn-danger">Delete</button>
                                                 </form>
                                             </div>
@@ -189,19 +189,7 @@
         </div>
     </div>
     <div class="card-footer">
-        <nav aria-label="Suppliers pagination">
-            <ul class="pagination justify-content-end mb-0">
-                <li class="page-item disabled">
-                    <a class="page-link" href="#" tabindex="-1">Previous</a>
-                </li>
-                <li class="page-item active"><a class="page-link" href="#">1</a></li>
-                <li class="page-item"><a class="page-link" href="#">2</a></li>
-                <li class="page-item"><a class="page-link" href="#">3</a></li>
-                <li class="page-item">
-                    <a class="page-link" href="#">Next</a>
-                </li>
-            </ul>
-        </nav>
+        <span class="text-muted">Showing {{ suppliers|length }} suppliers</span>
     </div>
 </div>
 {% endblock %}

@@ -41,7 +41,7 @@
                                     <h5 class="card-title">Inventory Status</h5>
                                     <div class="d-flex justify-content-between mb-2">
                                         <span>Unit Price:</span>
-                                        <span class="fw-bold">${{ "%.2f"|format(product.unit_price) }}</span>
+                                        <span class="fw-bold">{{ product.unit_price|inr }}</span>
                                     </div>
                                     <div class="d-flex justify-content-between mb-2">
                                         <span>In Stock:</span>
@@ -125,8 +125,8 @@
                                                 </span>
                                             </td>
                                             <td>{{ transaction.quantity }}</td>
-                                            <td>${{ "%.2f"|format(transaction.unit_price) }}</td>
-                                            <td>${{ "%.2f"|format(transaction.total_price) }}</td>
+                                            <td>{{ transaction.unit_price|inr }}</td>
+                                            <td>{{ transaction.total_price|inr }}</td>
                                             <td>{{ transaction.notes }}</td>
                                         </tr>
                                     {% endfor %}
@@ -216,7 +216,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <form action="{{ url_for('inventory.delete_product', product_id=product.id) }}" method="POST">
+                <form action="{{ url_for('inventory.delete_product', product_id=product.id) }}" method="POST"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-danger">Delete</button>
                 </form>
             </div>

@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, redirect, url_for, flash, request,
 from flask_login import login_required, current_user
 from app.models.models import (
     Product, Category, Supplier, InventoryTransaction, 
-    Notification, PurchaseOrder, PurchaseOrderItem
+    Notification, PurchaseOrder, PurchaseOrderItem, MLResult
 )
 from app.controllers.forms import (
     ProductForm, CategoryForm, SupplierForm, 
@@ -25,6 +25,8 @@ import base64
 from app.services.barcode_service import decode_dataurl_to_barcode_text
 from app.services.analysis_service import AnalysisService
 from app.services.email_service import EmailService
+from app.services import purchasing_service as po_service
+from app.services.html_sanitizer import sanitize_json_fields
 from flask import current_app
 
 inventory_bp = Blueprint('inventory', __name__)
@@ -186,6 +188,7 @@ def edit_product(product_id):
                 db.session.add(transaction)
             
             db.session.commit()
+            po_service.refresh_low_stock()
             flash('Product updated successfully', 'success')
             return redirect(url_for('inventory.products'))
         except IntegrityError:
@@ -199,14 +202,20 @@ def edit_product(product_id):
 @login_required
 def delete_product(product_id):
     product = Product.query.get_or_404(product_id)
-    
-    # Delete associated transactions and notifications
+
+    # Keep purchasing history intact: a product on a purchase order can't be removed
+    if PurchaseOrderItem.query.filter_by(product_id=product_id).first():
+        flash(f'Cannot delete "{product.name}" because it appears on a purchase order.', 'danger')
+        return redirect(url_for('inventory.products'))
+
+    # Delete the product's own history, notifications and analytics rows first
     InventoryTransaction.query.filter_by(product_id=product_id).delete()
     Notification.query.filter_by(product_id=product_id).delete()
-    
+    MLResult.query.filter_by(product_id=product_id).delete()
+
     db.session.delete(product)
     db.session.commit()
-    
+
     flash('Product deleted successfully', 'success')
     return redirect(url_for('inventory.products'))
 
@@ -460,44 +469,39 @@ def transactions():
 @login_required
 def add_transaction():
     form = InventoryTransactionForm()
-    all_products = Product.query.all()
-    # Populate choices for products
-    form.product_id.choices = [(p.id, f"{p.name} ({p.sku})") for p in Product.query.all()]
-    
+    all_products = Product.query.order_by(Product.name).all()
+    form.product_id.choices = [(p.id, f"{p.name} ({p.sku})") for p in all_products]
+
     if form.validate_on_submit():
-        product = Product.query.get(form.product_id.data)
-        
-        # Calculate total price
-        total_price = form.unit_price.data * form.quantity.data
-        
-        transaction = InventoryTransaction(
-            product_id=form.product_id.data,
-            transaction_type=form.transaction_type.data,
-            quantity=form.quantity.data,
+        product = Product.query.get_or_404(form.product_id.data)
+        quantity = form.quantity.data
+        kind = form.transaction_type.data
+
+        # Validate before touching anything
+        if kind == 'sale' and product.quantity_in_stock < quantity:
+            flash(f'Insufficient stock: only {product.quantity_in_stock} units of {product.name} available.', 'danger')
+            return render_template('inventory/transaction_form.html', form=form,
+                                   title='Add Transaction', products=all_products)
+
+        db.session.add(InventoryTransaction(
+            product_id=product.id,
+            transaction_type=kind,
+            quantity=quantity,
             unit_price=form.unit_price.data,
-            total_price=total_price,
+            total_price=form.unit_price.data * quantity,
             transaction_date=form.transaction_date.data,
             notes=form.notes.data,
             created_by=current_user.id
-        )
-        
-        db.session.add(transaction)
-        
-        # Update product stock quantity
-        if form.transaction_type.data == 'purchase':
-            product.quantity_in_stock += form.quantity.data
-        elif form.transaction_type.data == 'sale':
-            if product.quantity_in_stock >= form.quantity.data:
-                product.quantity_in_stock -= form.quantity.data
-            else:
-                flash('Insufficient stock for this sale', 'danger')
-                return render_template('inventory/transaction_form.html', form=form, title='Add Transaction')
-        
+        ))
+        product.quantity_in_stock += quantity if kind == 'purchase' else -quantity
+
         db.session.commit()
+        po_service.refresh_low_stock()
         flash('Transaction added successfully', 'success')
         return redirect(url_for('inventory.transactions'))
-    
-    return render_template('inventory/transaction_form.html', form=form, title='Add Transaction',products=all_products)
+
+    return render_template('inventory/transaction_form.html', form=form,
+                           title='Add Transaction', products=all_products)
 
 # Purchase Order routes
 @inventory_bp.route('/purchase-orders')
@@ -510,81 +514,40 @@ def purchase_orders():
 @login_required
 def add_purchase_order():
     form = PurchaseOrderForm()
-    
-    # Populate choices for supplier
     form.supplier_id.choices = [(s.id, s.name) for s in Supplier.query.all()]
-    
+
     if form.validate_on_submit():
-        # Create new purchase order
-        purchase_order = PurchaseOrder(
-            supplier_id=form.supplier_id.data,
-            order_date=form.order_date.data,
-            expected_delivery_date=form.expected_delivery_date.data,
-            status=form.status.data,
-            notes=form.notes.data,
-            created_by=current_user.id
-        )
-        db.session.add(purchase_order)
-        db.session.flush()  # Get the purchase order ID
-        
-        # Process items from form data
-        # Handle the items array format from the form
-        items = []
-        i = 0
-        while True:
-            product_key = f'items[{i}][product_id]'
-            quantity_key = f'items[{i}][quantity]'
-            price_key = f'items[{i}][unit_price]'
-            
-            if product_key not in request.form:
-                break
-                
-            product_id = int(request.form[product_key])
-            quantity = int(request.form[quantity_key])
-            unit_price = float(request.form[price_key])
-            total_price = quantity * unit_price
-            
-            items.append({
-                'product_id': product_id,
-                'quantity': quantity,
-                'unit_price': unit_price,
-                'total_price': total_price
-            })
-            i += 1
-        
-        total_amount = 0
-        
-        for item in items:
-            product_id = item['product_id']
-            quantity = item['quantity']
-            unit_price = item['unit_price']
-            total_price = item['total_price']
-            
-            # Create purchase order item
-            item = PurchaseOrderItem(
-                purchase_order_id=purchase_order.id,
-                product_id=product_id,
-                quantity=quantity,
-                unit_price=unit_price,
-                total_price=total_price
+        items, error = po_service.parse_items(request.form)
+        if error:
+            flash(error, 'danger')
+        else:
+            status = form.status.data
+            purchase_order = PurchaseOrder(
+                supplier_id=form.supplier_id.data,
+                order_date=form.order_date.data,
+                expected_delivery_date=form.expected_delivery_date.data,
+                status=status,
+                notes=form.notes.data,
+                created_by=current_user.id
             )
-            
-            db.session.add(item)
-            total_amount += total_price
-        
-        # Update total amount
-        purchase_order.total_amount = total_amount
-        
-        db.session.commit()
-        flash('Purchase order created successfully', 'success')
-        return redirect(url_for('inventory.purchase_orders'))
-    
-    # Get all products for dynamic form
-    products = Product.query.all()
-    
+            db.session.add(purchase_order)
+            db.session.flush()  # Get the purchase order ID
+            po_service.save_items(purchase_order, items)
+
+            # An order recorded as already received must also add its stock
+            if status == 'received':
+                po_service.receive(purchase_order, current_user.id)
+
+            db.session.commit()
+            if status == 'received':
+                po_service.refresh_low_stock()
+            flash('Purchase order created successfully', 'success')
+            return redirect(url_for('inventory.purchase_orders'))
+
+    products = Product.query.order_by(Product.name).all()
     return render_template(
-        'inventory/purchase_order_form.html', 
-        form=form, 
+        'inventory/purchase_order_form.html',
+        form=form,
         products=products,
         title='Create Purchase Order'
     )
@@ -606,7 +569,8 @@ def view_purchase_order(order_id):
         order=order,
         items=items,
         supplier=supplier,
-        ai_summary=ai_summary
+        ai_summary=ai_summary,
+        next_statuses=po_service.TRANSITIONS.get(order.status, set())
     )
 
 @inventory_bp.route('/api/products/<int:product_id>', methods=['GET'])
@@ -632,110 +596,61 @@ def get_product_api_info(product_id):
 def update_purchase_order_status(order_id):
     order = PurchaseOrder.query.get_or_404(order_id)
     new_status = request.form.get('status')
-    
-    if new_status in ['pending', 'approved', 'received', 'canceled']:
+
+    if new_status not in po_service.TRANSITIONS:
+        flash('Unknown status.', 'danger')
+    elif new_status == order.status:
+        flash(f'Order is already {new_status}.', 'info')
+    elif new_status not in po_service.TRANSITIONS[order.status]:
+        flash(f'A {order.status} order cannot be changed to {new_status}.', 'danger')
+    else:
         order.status = new_status
-        
-        # If status is received, update inventory
         if new_status == 'received':
-            items = PurchaseOrderItem.query.filter_by(purchase_order_id=order_id).all()
-            
-            for item in items:
-                product = Product.query.get(item.product_id)
-                
-                # Create inventory transaction
-                transaction = InventoryTransaction(
-                    product_id=item.product_id,
-                    transaction_type='purchase',
-                    quantity=item.quantity,
-                    unit_price=item.unit_price,
-                    total_price=item.total_price,
-                    notes=f"Received from PO #{order.id}",
-                    created_by=current_user.id
-                )
-                
-                db.session.add(transaction)
-                
-                # Update product stock
-                product.quantity_in_stock += item.quantity
-        
+            po_service.receive(order, current_user.id)
         db.session.commit()
+        if new_status == 'received':
+            po_service.refresh_low_stock()
         flash(f'Purchase order status updated to {new_status}', 'success')
-    
+
     return redirect(url_for('inventory.view_purchase_order', order_id=order_id))
 
 @inventory_bp.route('/purchase-orders/<int:order_id>/edit', methods=['GET', 'POST'])
 @login_required
 def edit_purchase_order(order_id):
     purchase_order = PurchaseOrder.query.get_or_404(order_id)
+
+    # Received/canceled orders are final (received ones already changed stock)
+    if po_service.is_final(purchase_order.status):
+        flash(f'A {purchase_order.status} purchase order can no longer be edited.', 'warning')
+        return redirect(url_for('inventory.view_purchase_order', order_id=order_id))
+
     form = PurchaseOrderForm(obj=purchase_order)
-    
-    # Populate choices for supplier
     form.supplier_id.choices = [(s.id, s.name) for s in Supplier.query.all()]
-    
+
     if form.validate_on_submit():
-        # Update purchase order details
-        form.populate_obj(purchase_order)
-          # Remove existing items - we'll replace them with the updated ones
-        for item in purchase_order.items:
-            db.session.delete(item)
-        
-        # Process items from form data
-        # Handle the items array format from the form
-        items = []
-        i = 0
-        while True:
-            product_key = f'items[{i}][product_id]'
-            quantity_key = f'items[{i}][quantity]'
-            price_key = f'items[{i}][unit_price]'
-            
-            if product_key not in request.form:
-                break
-                
-            product_id = int(request.form[product_key])
-            quantity = int(request.form[quantity_key])
-            unit_price = float(request.form[price_key])
-            total_price = quantity * unit_price
-            
-            items.append({
-                'product_id': product_id,
-                'quantity': quantity,
-                'unit_price': unit_price,
-                'total_price': total_price
-            })
-            i += 1
-        
-        total_amount = 0
-        
-        for item in items:
-            product_id = item['product_id']
-            quantity = item['quantity']
-            unit_price = item['unit_price']
-            total_price = item['total_price']
-            
-            # Create purchase order item
-            item = PurchaseOrderItem(
-                purchase_order_id=purchase_order.id,
-                product_id=product_id,
-                quantity=quantity,
-                unit_price=unit_price,
-                total_price=total_price
-            )
-            
-            db.session.add(item)
-            total_amount += total_price
-        
-        # Update total amount
-        purchase_order.total_amount = total_amount
-        purchase_order.updated_at = datetime.utcnow()
-        
-        db.session.commit()
-        flash('Purchase order updated successfully', 'success')
-        return redirect(url_for('inventory.purchase_orders'))
-    
-    # Get all products for dynamic form
-    products = Product.query.all()
-    
+        old_status = purchase_order.status
+        new_status = form.status.data
+        items, error = po_service.parse_items(request.form)
+
+        if error:
+            flash(error, 'danger')
+        elif new_status != old_status and new_status not in po_service.TRANSITIONS[old_status]:
+            flash(f'A {old_status} order cannot be changed to {new_status}.', 'danger')
+        else:
+            form.populate_obj(purchase_order)
+            po_service.save_items(purchase_order, items)
+            purchase_order.updated_at = datetime.utcnow()
+
+            if new_status == 'received' and old_status != 'received':
+                po_service.receive(purchase_order, current_user.id)
+
+            db.session.commit()
+            if new_status == 'received':
+                po_service.refresh_low_stock()
+            flash('Purchase order updated successfully', 'success')
+            return redirect(url_for('inventory.purchase_orders'))
+
+    products = Product.query.order_by(Product.name).all()
     return render_template(
         'inventory/purchase_order_form.html',
         form=form,
@@ -748,14 +663,15 @@ def edit_purchase_order(order_id):
 @login_required
 def delete_purchase_order(order_id):
     purchase_order = PurchaseOrder.query.get_or_404(order_id)
-    
-    # Delete purchase order items first
+
+    if purchase_order.status == 'received':
+        flash('Received purchase orders are part of your stock history and cannot be deleted.', 'danger')
+        return redirect(url_for('inventory.view_purchase_order', order_id=order_id))
+
     PurchaseOrderItem.query.filter_by(purchase_order_id=order_id).delete()
-    
-    # Delete the purchase order
     db.session.delete(purchase_order)
     db.session.commit()
-    
+
     flash('Purchase order deleted successfully', 'success')
     return redirect(url_for('inventory.purchase_orders'))
 
@@ -769,6 +685,7 @@ def chatbot():
 
 @inventory_bp.route('/chatbot/api', methods=['POST'])
 @login_required
+@sanitize_json_fields('response', 'message')
 def chatbot_api():
     """API endpoint for chatbot interactions"""
     data = request.json
@@ -847,6 +764,7 @@ def chatbot_api():
 
 @inventory_bp.route('/chatbot/confirm', methods=['POST'])
 @login_required
+@sanitize_json_fields('response', 'message')
 def confirm_stock_update():
     """Legacy endpoint for confirming stock updates - now handled by chatbot/api"""
     data = request.json
@@ -904,6 +822,7 @@ def confirm_stock_update():
         return jsonify({"success": False, "message": f"Error updating stock: {str(e)}"})
 
 @inventory_bp.route('/analytics')
+@login_required
 def analytics_view():
     # 1) Load or generate ML results
     results = AnalysisService.get_latest_results()
@@ -922,11 +841,13 @@ def analytics_view():
     )
 
 @inventory_bp.route('/analytics/run', methods=['POST'])
+@login_required
 def analytics_run():
     AnalysisService.run_ml_analysis()
     return jsonify(success=True)
 
 @inventory_bp.route('/analytics/email', methods=['POST'])
+@login_required
 def analytics_email():
     # generate or load results
     results = AnalysisService.get_latest_results()
@@ -938,6 +859,9 @@ def analytics_email():
     try:
         EmailService.send_analytics_report(results, run_date)
         return jsonify(success=True)
-    except Exception as e:
+    except Exception:
         current_app.logger.exception("Failed to send analytics emails")
-        return jsonify(success=False, error=str(e)), 500
+        return jsonify(
+            success=False,
+            error="Couldn't send the report email. Check the MAIL_* settings in your .env file."
+        ), 500

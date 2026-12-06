@@ -1,28 +1,18 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ title }} - AI Inventory Tracker{% endblock %}
+{% block title %}{{ title }} · Invio{% endblock %}
 
 {% block content %}
-<div class="container">
-    <nav aria-label="breadcrumb" class="mb-4">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item">
-                <a href="{{ url_for('main.index') }}">Dashboard</a>
-            </li>
-            <li class="breadcrumb-item">
-                <a href="{{ url_for('inventory.products') }}">Products</a>
-            </li>
-            <li class="breadcrumb-item active">{{ title }}</li>
-        </ol>
-    </nav>
+<div class="page-header">
+    <div>
+        <div class="page-eyebrow">Products</div>
+        <h1>{{ title }}</h1>
+        <p class="page-subtitle">{% if product %}Changing the stock quantity is logged as an adjustment. SKUs must stay unique.{% else %}SKUs must be unique. Any opening stock is logged as a purchase.{% endif %}</p>
+    </div>
+</div>
+
     
-    <div class="card">
-        <div class="card-header bg-primary bg-opacity-25">
-            <h5 class="mb-0">
-                <i class="fas fa-{% if product %}edit{% else %}plus{% endif %} text-primary me-2"></i>
-                {{ title }}
-            </h5>
-        </div>
+    <div class="card form-card form-card-wide">
         <div class="card-body">
             <form method="POST" enctype="multipart/form-data">
                 {{ form.hidden_tag() }}
@@ -128,7 +118,7 @@
                         <div class="mb-3">
                             <label for="unit_price" class="form-label">Unit Price*</label>
                             <div class="input-group">
-                                <span class="input-group-text">$</span>
+                                <span class="input-group-text">₹</span>
                                 {{ form.unit_price(
                                     class="form-control" + (" is-invalid" if form.unit_price.errors else ""),
                                     placeholder="0.00"
@@ -200,7 +190,7 @@
             </form>
         </div>
     </div>
-</div>
+
 
 <!-- CAMERA MODAL -->
 <div class="modal fade" id="cameraModal" tabindex="-1" aria-labelledby="cameraModalLabel" aria-hidden="true">

@@ -1,3 +1,4 @@
+import html
 import os
 import requests
 import json
@@ -101,6 +102,17 @@ class AIService:
         
         Handles bold (**text**) and italic (*text*) formatting
         """
+        # Escape first: model output echoes user-entered names/notes, and callers render this with |safe
+        text = html.escape(text or "", quote=False)
+
+        # Block-level markdown: headings -> bold line, bullets -> bullet char, keep line breaks
+        lines = []
+        for line in text.split("\n"):
+            line = re.sub(r'^\s*#{1,6}\s*(.+?)\s*#*\s*$', r'**\1**', line)
+            line = re.sub(r'^\s*[*-]\s+', '\u2022 ', line)
+            lines.append(line)
+        text = re.sub(r'(<br>\s*){3,}', '<br><br>', "<br>".join(lines))
+
         # Convert bold: **text** to <strong>text</strong>
         bold_pattern = r'\*\*(.*?)\*\*'
         text = re.sub(bold_pattern, r'<strong>\1</strong>', text)
@@ -115,10 +127,10 @@ class AIService:
     def generate_purchase_order_summary(self, purchase_order, supplier, items):
         """Generate a summary of a purchase order"""
         if not self.api_key:
-            return f"Purchase Order #{purchase_order.id} for {supplier.name} containing {len(items)} items with total amount ${purchase_order.total_amount:.2f}."
+            return f"Purchase Order #{purchase_order.id} for {supplier.name} containing {len(items)} items with total amount ₹{purchase_order.total_amount:.2f}."
         
         items_text = "\n".join([
-            f"- {item.product.name} (SKU: {item.product.sku}): {item.quantity} units at ${item.unit_price:.2f} each = ${item.total_price:.2f}"
+            f"- {item.product.name} (SKU: {item.product.sku}): {item.quantity} units at ₹{item.unit_price:.2f} each = ₹{item.total_price:.2f}"
             for item in items
         ])
         
@@ -130,9 +142,9 @@ class AIService:
         
         Items:
         {items_text}
-          Total Amount: ${purchase_order.total_amount:.2f}
+          Total Amount: ₹{purchase_order.total_amount:.2f}
         
-        Please generate a concise, professional summary of this purchase order. Highlight any important details and suggest next steps based on the current status.
+        Write a short plain-text summary of this purchase order in at most 4 sentences: what is being ordered, from whom, the total, and the single most useful next step for its current status. No headings, no bullet lists.
         """
         
         content = self._generate_content(prompt)

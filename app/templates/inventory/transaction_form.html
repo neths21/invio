@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ title }} - AI Inventory Tracker{% endblock %}
+{% block title %}{{ title }} · Invio{% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center mb-4">
-    <a href="{{ url_for('inventory.transactions') }}" class="btn btn-icon btn-outline-primary me-3">
-        <i class="fas fa-arrow-left"></i>
-    </a>
-    <h1 class="page-title mb-0">{{ title }}</h1>
+<div class="page-header">
+    <div>
+        <div class="page-eyebrow">Transactions</div>
+        <h1>{{ title }}</h1>
+        <p class="page-subtitle">Purchases add to stock and sales take from it. Sales larger than the stock on hand are blocked.</p>
+    </div>
 </div>
 
 <div class="row">
@@ -195,10 +196,10 @@
 
                                         <div class="summary-item">
                                             <div class="summary-label">
-                                                <i class="fas fa-dollar-sign text-primary me-2"></i>
+                                                <i class="fas fa-indian-rupee-sign text-primary me-2"></i>
                                                 <span>Unit Price:</span>
                                             </div>
-                                            <div id="summary-price" class="summary-value">$0.00</div>
+                                            <div id="summary-price" class="summary-value">₹0.00</div>
                                         </div>
 
                                         <div class="summary-divider my-3 border-top"></div>
@@ -208,7 +209,7 @@
                                                 <i class="fas fa-calculator text-primary me-2"></i>
                                                 <span>Total Value:</span>
                                             </div>
-                                            <div id="total-value" class="summary-value total-value">$0.00</div>
+                                            <div id="total-value" class="summary-value total-value">₹0.00</div>
                                         </div>
 
                                         <div class="summary-item">
@@ -317,11 +318,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // 2) Quantity & Price
         summaryQuantity.textContent = qty;
-        summaryPrice.textContent    = '$' + price.toFixed(2);
+        summaryPrice.textContent    = '₹' + price.toFixed(2);
 
         // 3) Total Value (with highlight)
         animateHighlight(totalValue);
-        totalValue.textContent = '$' + (qty * price).toFixed(2);
+        totalValue.textContent = '₹' + (qty * price).toFixed(2);
 
         // 4) New Stock Level (with highlight)
         if (pid && productData[pid]) {
@@ -350,9 +351,9 @@ document.addEventListener('DOMContentLoaded', function() {
             // No selection → reset all summary fields
             summaryProduct.textContent     = 'Select a product';
             summaryQuantity.textContent    = '0';
-            summaryPrice.textContent       = '$0.00';
+            summaryPrice.textContent       = '₹0.00';
             summaryTransaction.textContent = '-';
-            totalValue.textContent         = '$0.00';
+            totalValue.textContent         = '₹0.00';
             currentStockElem.textContent   = '-';
             newStockLevel.textContent      = '-';
             newStockLevelContainer.classList.remove('text-danger');

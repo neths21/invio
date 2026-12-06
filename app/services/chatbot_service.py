@@ -206,8 +206,13 @@ class ChatbotService:
             "which all have low stock"
         ]
         
-        # Check if any of the low stock patterns match the message
-        return any(pattern in message_lower for pattern in low_stock_patterns)
+        if any(pattern in message_lower for pattern in low_stock_patterns):
+            return True
+        # Flexible phrasing: "low on stock", "stock is low", "out of stock", "need restocking"
+        return bool(re.search(
+            r"\b(low\b.{0,25}\b(stock|inventory|supply)|(stock|inventory)\b.{0,25}\blow|"
+            r"out of stock|needs? (to be )?(restock|reorder)|running (out|short)|low\b.{0,10}\bproducts?)",
+            message_lower))
         
     def _handle_stock_listing_request(self):
         """Handle a request to list all stock"""
@@ -249,7 +254,8 @@ class ChatbotService:
         system_prompt = """
         You are an AI assistant for an inventory management system. Answer the user's question about inventory.
         Only respond with information about inventory management, products, stock levels, etc.
-        Keep responses concise and helpful. If you don't know an answer, ask for more specific information.
+        Keep responses concise and helpful. Answer ONLY from the INVENTORY CONTEXT below; never invent products or numbers.
+        If the context doesn't contain the answer, say so plainly and ask for more specific information.
         
         Format your responses with proper HTML for best display:
         - Use <ul> and <li> for lists, not asterisks
@@ -277,13 +283,12 @@ class ChatbotService:
         # Add some stats to enrich the prompt with real data
         low_stock_count = Product.query.filter(Product.quantity_in_stock < Product.reorder_level).count()
         
-        # Get recent products to help with examples
-        recent_products = Product.query.order_by(Product.created_at.desc()).limit(3).all()
-        product_examples = "\nCurrent Stock Levels:\n" + "\n".join([
-            f"• {p.name.title()}\n"
-            f"  SKU: {p.sku}\n"
-            f"  Stock: {p.quantity_in_stock} units"
-            for p in recent_products
+        # Give the model the real catalogue (capped) so it answers from data, not guesses
+        catalogue = Product.query.order_by(Product.name).limit(200).all()
+        product_examples = "\nCurrent Stock Levels (name | SKU | price | stock | reorder level | status):\n" + "\n".join([
+            f"- {p.name} | {p.sku} | ₹{p.unit_price} | {p.quantity_in_stock} units | reorder at {p.reorder_level} | "
+            f"{'LOW STOCK' if p.quantity_in_stock < p.reorder_level else 'ok'}"
+            for p in catalogue
         ])
         
         # Enhance the prompt with real data from database

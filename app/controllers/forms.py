@@ -4,7 +4,7 @@ from wtforms import (
     TextAreaField, FloatField, IntegerField, SelectField,
     DateTimeField
 )
-from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, ValidationError
+from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, ValidationError, InputRequired
 from datetime import datetime
 from app.models.models import Product
 from wtforms.fields import DateTimeLocalField
@@ -27,9 +27,9 @@ class ProductForm(FlaskForm):
     name = StringField('Product Name', validators=[DataRequired(), Length(max=100)])
     description = TextAreaField('Description')
     sku = StringField('SKU', validators=[DataRequired(), Length(max=50)])
-    unit_price = FloatField('Unit Price', validators=[DataRequired(), NumberRange(min=0)])
-    quantity_in_stock = IntegerField('Quantity in Stock', validators=[DataRequired(), NumberRange(min=0)])
-    reorder_level = IntegerField('Reorder Level', validators=[DataRequired(), NumberRange(min=0)])
+    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0)])
+    quantity_in_stock = IntegerField('Quantity in Stock', validators=[InputRequired(), NumberRange(min=0)])
+    reorder_level = IntegerField('Reorder Level', validators=[InputRequired(), NumberRange(min=0)])
     reorder_quantity = IntegerField('Reorder Quantity', validators=[DataRequired(), NumberRange(min=1)])
     category_id = SelectField('Category', validators=[DataRequired()], coerce=int)
     supplier_id = SelectField('Supplier', validators=[DataRequired()], coerce=int)
@@ -67,13 +67,12 @@ class InventoryTransactionForm(FlaskForm):
     product_id = SelectField('Product', validators=[DataRequired()], coerce=int)
     transaction_type = SelectField('Transaction Type', 
                                    choices=[
-                                       ('purchase', 'Purchase'), 
-                                       ('sale', 'Sale'), 
-                                       ('adjustment', 'Adjustment')
+                                       ('purchase', 'Purchase (stock in)'),
+                                       ('sale', 'Sale (stock out)')
                                    ],
                                    validators=[DataRequired()])
     quantity = IntegerField('Quantity', validators=[DataRequired(), NumberRange(min=1)])
-    unit_price = FloatField('Unit Price', validators=[DataRequired(), NumberRange(min=0)])
+    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0)])
     transaction_date = DateTimeLocalField('Transaction Date', default=datetime.now, validators=[DataRequired()])
     notes = TextAreaField('Notes', validators=[Optional()])
     submit = SubmitField('Save')

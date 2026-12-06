@@ -7,6 +7,26 @@
     const root = document.documentElement;
     const DESKTOP = 992;
 
+    /* ---------- CSRF: send the token with every same-origin write ---------- */
+    (function () {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (!meta || !window.fetch) return;
+        const token = meta.getAttribute('content');
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = function (input, init) {
+            init = init || {};
+            const method = (init.method || (input && input.method) || 'GET').toUpperCase();
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            const sameOrigin = url.startsWith('/') || url.startsWith(window.location.origin);
+            if (sameOrigin && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+                const headers = new Headers(init.headers || (input && input.headers) || {});
+                if (!headers.has('X-CSRFToken')) headers.set('X-CSRFToken', token);
+                init = Object.assign({}, init, { headers: headers });
+            }
+            return nativeFetch(input, init);
+        };
+    })();
+
     /* ---------- Theme ---------------------------------------------------- */
     const Theme = {
         get() { return root.getAttribute('data-bs-theme') || 'light'; },
@@ -118,7 +138,7 @@
             const eased = 1 - Math.pow(1 - p, 3);
             const v = start + (end - start) * eased;
             const txt = v.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-            el.textContent = (isMoney ? '$' : '') + txt;
+            el.textContent = (isMoney ? '₹' : '') + txt;
             if (p < 1) requestAnimationFrame(frame);
         }
         requestAnimationFrame(frame);

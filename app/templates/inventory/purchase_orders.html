@@ -3,7 +3,7 @@
 {% block title %}Purchase Orders · Invio{% endblock %}
 
 {% block content %}
-{% set status_badge = {'pending': 'bg-warning', 'approved': 'bg-info', 'received': 'bg-success', 'cancelled': 'bg-danger'} %}
+{% set status_badge = {'pending': 'bg-warning', 'approved': 'bg-info', 'received': 'bg-success', 'canceled': 'bg-danger'} %}
 <div class="page-header">
     <div>
         <h1>Purchase orders</h1>
@@ -20,7 +20,7 @@
     <div class="card-header justify-content-between">
         <h5>All orders</h5>
         <div class="btn-group" role="group" aria-label="Filter by status" id="statusFilter">
-            {% for key, label in [('all','All'), ('pending','Pending'), ('approved','Approved'), ('received','Received'), ('cancelled','Cancelled')] %}
+            {% for key, label in [('all','All'), ('pending','Pending'), ('approved','Approved'), ('received','Received'), ('canceled','Cancelled')] %}
             <button type="button" class="btn btn-sm btn-outline-primary {% if key == 'all' %}active{% endif %}" data-status="{{ key }}">{{ label }}</button>
             {% endfor %}
         </div>
@@ -56,7 +56,7 @@
                         <td class="text-muted">{{ order.order_date.strftime('%b %d, %Y') }}</td>
                         <td class="text-muted">{{ order.expected_delivery_date.strftime('%b %d, %Y') if order.expected_delivery_date else '—' }}</td>
                         <td><span class="badge {{ status_badge.get(st, 'bg-secondary') }}">{{ st|capitalize }}</span></td>
-                        <td class="text-end mono fw-medium text-body-emphasis">${{ "{:,.2f}".format(order.total_amount or 0) }}</td>
+                        <td class="text-end mono fw-medium text-body-emphasis">{{ order.total_amount|inr }}</td>
                         <td class="text-end">
                             <a href="{{ url_for('inventory.view_purchase_order', order_id=order.id) }}" class="btn btn-sm btn-outline-secondary">
                                 Open <i class="fa-solid fa-arrow-right ms-1 small"></i>

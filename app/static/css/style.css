@@ -1166,3 +1166,36 @@ a.row-item:hover { background: var(--surface-2); color: var(--text); }
 .form-floating > .form-control:focus ~ label::after, .form-floating > .form-control:not(:placeholder-shown) ~ label::after,
 .form-floating > .form-select ~ label::after, .form-floating > label::after { background: transparent !important; }
 @media (max-width: 767.98px) { .table-responsive td { white-space: nowrap; } .table-responsive td.summary-cell { white-space: normal; min-width: 260px; } }
+
+/* ───────── Purchase order detail ───────── */
+.po-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.po-step { position: relative; display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; color: var(--muted); }
+.po-step:not(:last-child)::after {
+    content: ""; position: absolute; left: 11px; top: calc(50% + 12px); height: calc(100% - 12px);
+    width: 2px; background: var(--border);
+}
+.po-step.done:not(:last-child)::after { background: var(--brand); }
+.po-step-dot {
+    width: 24px; height: 24px; flex-shrink: 0; display: grid; place-items: center;
+    border-radius: 50%; background: var(--surface-2); border: 2px solid var(--border);
+    color: var(--surface); font-size: 0.65rem; position: relative; z-index: 1;
+}
+.po-step.done .po-step-dot, .po-step.current .po-step-dot { background: var(--brand); border-color: var(--brand); }
+.po-step.current:not(.done) .po-step-dot { box-shadow: var(--ring); }
+.po-step.done .po-step-label, .po-step.current .po-step-label { color: var(--ink); font-weight: 500; }
+.po-canceled {
+    display: flex; align-items: center; gap: 0.6rem; padding: 0.75rem 0.9rem;
+    background: var(--danger-soft); color: var(--danger-ink); border-radius: var(--radius-sm);
+}
+.po-total-row td { background: var(--surface-2); color: var(--ink); font-weight: 600; border-top: 1px solid var(--border); }
+.po-notes { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
+
+/* ───────── Forms ───────── */
+.form-card { max-width: 760px; }
+.form-card.form-card-wide { max-width: 1040px; }
+.form-label .req { color: var(--danger); margin-left: 0.15rem; }
+.form-actions {
+    display: flex; justify-content: flex-end; gap: 0.5rem;
+    margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border);
+}
+.form-section-title { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.9rem; }

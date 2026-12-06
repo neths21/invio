@@ -4,11 +4,11 @@ import os
 import uuid
 from datetime import datetime, timedelta
 
+import numpy as np
 import pandas as pd
 import google.generativeai as genai
 from sqlalchemy import text, func
 from sklearn.cluster import KMeans
-from sklearn.linear_model import LinearRegression
 from dotenv import load_dotenv
 
 from app import db
@@ -69,58 +69,57 @@ class AnalysisService:
         )
 
         # 3) Feature engineering
-        grouped = (
-            txns
-            .groupby(["product_id","transaction_type"])["quantity"]
-            .sum()
-            .unstack(fill_value=0)
-            .reset_index()
-        )
-        feat = products.merge(grouped, on="product_id", how="left").fillna(0)
-        feat["stock_in"]    = feat.get("purchase", 0)
-        feat["stock_out"]   = feat.get("sale", 0)
-        feat["total_moved"] = feat["stock_in"] + feat["stock_out"]
+        if products.empty:
+            return []
 
-        avg_price = (
-            txns[txns.transaction_type=="sale"]
-            .groupby("product_id")["unit_price"]
-            .mean()
-            .reset_index()
-            .rename(columns={"unit_price":"avg_unit_price"})
-        )
-        feat = feat.merge(avg_price, on="product_id", how="left") \
-                   .fillna({"avg_unit_price": 0})
+        # Stock movements are recorded as 'purchase'/'sale' (forms) and 'IN'/'OUT' (quick stock updates)
+        txns["transaction_type"] = txns["transaction_type"].str.lower()
+        in_types  = {"purchase", "in"}
+        out_types = {"sale", "out"}
+        stock_in  = txns[txns.transaction_type.isin(in_types)].groupby("product_id")["quantity"].sum().abs()
+        stock_out = txns[txns.transaction_type.isin(out_types)].groupby("product_id")["quantity"].sum().abs()
+        avg_price = txns[txns.transaction_type.isin(out_types)].groupby("product_id")["unit_price"].mean()
 
-        feat["current_stock"]          = feat["quantity_in_stock"]
-        feat["avg_daily_sale"]         = (feat["stock_out"] / days).replace(0, 0.1)
-        feat["days_until_reorder"]     = (
-            (feat["current_stock"] - feat["reorder_level"])
-            / feat["avg_daily_sale"]
-        ).clip(lower=0)
+        feat = products.copy()
+        feat["category_name"] = feat["category_name"].fillna("Uncategorized")
+        feat["supplier_name"] = feat["supplier_name"].fillna("No supplier")
+        feat["stock_in"]       = feat["product_id"].map(stock_in).fillna(0)
+        feat["stock_out"]      = feat["product_id"].map(stock_out).fillna(0)
+        feat["avg_unit_price"] = feat["product_id"].map(avg_price).fillna(0)
+        feat["reorder_level"]    = feat["reorder_level"].fillna(0)
+        feat["reorder_quantity"] = feat["reorder_quantity"].fillna(0)
+        feat["total_moved"]    = feat["stock_in"] + feat["stock_out"]
+        feat["current_stock"]  = feat["quantity_in_stock"].fillna(0)
 
-        # 4) Popularity index via K-Means (3 clusters)
-        pop_inputs = feat[[
-            "current_stock","stock_out",
-            "stock_in","total_moved",
-            "avg_unit_price"
-        ]]
-        feat["popularity_index"] = (
-            KMeans(n_clusters=3, random_state=42)
-            .fit_predict(pop_inputs)
-            + 1
-        )
-
-        # 5) Predict days_until_reorder with a simple regression
-        X = feat[[
-            "current_stock","reorder_level",
-            "reorder_quantity","stock_in","stock_out"
-        ]]
-        y = feat["days_until_reorder"]
+        # Days of stock left above the reorder level at the recent sales rate.
+        # No sales in the window -> no demand signal, so cap at a year.
+        daily_sale = feat["stock_out"] / days
+        headroom   = (feat["current_stock"] - feat["reorder_level"]).clip(lower=0)
         feat["predicted_days_until_reorder"] = (
-            LinearRegression().fit(X, y)
-            .predict(X)
-            .clip(min=0)
+            (headroom / daily_sale.where(daily_sale > 0)).fillna(365).clip(upper=365).round(1)
         )
+        # at or below the reorder level means "restock now"
+        feat.loc[feat["current_stock"] <= feat["reorder_level"], "predicted_days_until_reorder"] = 0.0
+
+        # 4) Popularity index (1 = slow, 3 = fast) via K-Means on scaled sales activity.
+        # Cluster ids are arbitrary, so rank clusters by mean units sold.
+        n_clusters = min(3, len(feat))
+        if n_clusters >= 2 and feat["stock_out"].nunique() > 1:
+            from sklearn.preprocessing import StandardScaler
+            X = StandardScaler().fit_transform(
+                feat[["stock_out", "total_moved", "avg_unit_price"]]
+            )
+            n_clusters = min(n_clusters, len(np.unique(X, axis=0)))
+            labels = KMeans(n_clusters=n_clusters, random_state=42, n_init=10).fit_predict(X)
+            feat["_cluster"] = labels
+            order = feat.groupby("_cluster")["stock_out"].mean().sort_values().index.tolist()
+            rank = {c: i + 1 for i, c in enumerate(order)}
+            feat["popularity_index"] = feat["_cluster"].map(rank)
+            # spread ranks onto 1..3 when fewer clusters were found
+            if n_clusters == 2:
+                feat["popularity_index"] = feat["popularity_index"].map({1: 1, 2: 3})
+        else:
+            feat["popularity_index"] = 1
 
         # 6) Generate AI summaries
         def _make_summary(r):

@@ -1,0 +1,20 @@
+{# Shared form helpers. Usage: {% from '_form_macros.html' import field, form_actions %} #}
+
+{% macro field(f, placeholder='', hint='', wrapper_class='mb-3') %}
+<div class="{{ wrapper_class }}">
+    <label for="{{ f.id }}" class="form-label">{{ f.label.text }}{% if f.flags.required %}<span class="req" aria-hidden="true">*</span><span class="visually-hidden"> (required)</span>{% endif %}</label>
+    {{ f(class=('form-select' if f.type == 'SelectField' else 'form-control') + (' is-invalid' if f.errors else ''), placeholder=placeholder, **kwargs) }}
+    {% if f.errors %}
+    <div class="invalid-feedback d-block">{{ f.errors|join(' ') }}</div>
+    {% elif hint %}
+    <div class="form-text">{{ hint }}</div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro form_actions(cancel_url, submit_field) %}
+<div class="form-actions">
+    <a href="{{ cancel_url }}" class="btn btn-outline-secondary">Cancel</a>
+    {{ submit_field(class="btn btn-primary") }}
+</div>
+{% endmacro %}

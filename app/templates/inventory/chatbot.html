@@ -252,6 +252,31 @@
         const chatForm = document.getElementById('chatForm');
         const messageInput = document.getElementById('messageInput');
         const chatMessages = document.getElementById('chatMessages');
+        // Rebuild bot HTML from an allowlist: formatting tags survive, attributes and everything else do not.
+        const SAFE_TAGS = new Set(['P', 'BR', 'UL', 'OL', 'LI', 'STRONG', 'B', 'EM', 'I', 'CODE']);
+        const DROP_TAGS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'NOSCRIPT']);
+        function safeFragment(html) {
+            const doc = new DOMParser().parseFromString('<body>' + String(html == null ? '' : html) + '</body>', 'text/html');
+            const frag = document.createDocumentFragment();
+            (function copy(from, to) {
+                from.childNodes.forEach(function (node) {
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        to.appendChild(document.createTextNode(node.nodeValue));
+                    } else if (node.nodeType === Node.ELEMENT_NODE) {
+                        if (DROP_TAGS.has(node.tagName)) return;
+                        if (SAFE_TAGS.has(node.tagName)) {
+                            const el = document.createElement(node.tagName.toLowerCase());
+                            copy(node, el);
+                            to.appendChild(el);
+                        } else {
+                            copy(node, to);   // unknown tag: keep its text, drop the tag
+                        }
+                    }
+                });
+            })(doc.body, frag);
+            return frag;
+        }
+
           // Function to add a message to the chat
         function addMessage(content, isUser = false) {
             const messageDiv = document.createElement('div');
@@ -261,26 +286,25 @@
             const timeString = now.getHours().toString().padStart(2, '0') + ':' + 
                              now.getMinutes().toString().padStart(2, '0');
             
-            // For user messages, use text content directly
-            // For bot messages, use DOMParser to preserve HTML formatting (lists, bold, etc.)
-            let messageTextContent;
+            // Build with DOM nodes, never string-concatenated HTML.
+            const wrapper = document.createElement('div');
+            wrapper.className = 'message-content';
+
+            const text = document.createElement('div');
+            text.className = 'message-text';
             if (isUser) {
-                messageTextContent = `<div class="message-text">${content}</div>`;
+                text.textContent = content;                 // user input is always plain text
             } else {
-                // Parse the HTML content first to ensure it's safe and correctly formatted
-                const parser = new DOMParser();
-                const contentDoc = parser.parseFromString(`<div>${content}</div>`, 'text/html');
-                
-                // Get the actual content as HTML
-                messageTextContent = `<div class="message-text">${contentDoc.body.firstChild.innerHTML}</div>`;
+                text.appendChild(safeFragment(content));    // bot output: allowlisted tags only
             }
-            
-            messageDiv.innerHTML = `
-                <div class="message-content">
-                    ${messageTextContent}
-                    <div class="message-time">${timeString}</div>
-                </div>
-            `;
+
+            const time = document.createElement('div');
+            time.className = 'message-time';
+            time.textContent = timeString;
+
+            wrapper.appendChild(text);
+            wrapper.appendChild(time);
+            messageDiv.appendChild(wrapper);
             
             chatMessages.appendChild(messageDiv);
             chatMessages.scrollTop = chatMessages.scrollHeight;

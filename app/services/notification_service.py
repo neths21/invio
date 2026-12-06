@@ -12,8 +12,15 @@ class NotificationService:
         """Check for products with low stock and generate notifications"""
         # Find products where quantity is below reorder level
         low_stock_products = Product.query.filter(
-            Product.quantity_in_stock <= Product.reorder_level
+            Product.quantity_in_stock < Product.reorder_level
         ).all()
+
+        # Restocked products no longer need an open low-stock alert
+        low_ids = {p.id for p in low_stock_products}
+        for stale in Notification.query.filter_by(notification_type='low_stock', is_read=False).all():
+            if stale.product_id not in low_ids:
+                stale.is_read = True
+        db.session.flush()
         
         created_notifications = []
         
@@ -42,8 +49,7 @@ class NotificationService:
                 db.session.add(notification)
                 created_notifications.append(notification)
         
-        if created_notifications:
-            db.session.commit()
+        db.session.commit()
         
         return created_notifications
     

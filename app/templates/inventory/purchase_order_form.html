@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
 
-{% block title %}{{ title }} - AI Inventory Tracker{% endblock %}
+{% block title %}{{ title }} · Invio{% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center mb-4">
-    <a href="{{ url_for('inventory.purchase_orders') }}" class="btn btn-sm btn-icon btn-outline-primary me-2">
-        <i class="fas fa-arrow-left"></i>
-    </a>
-    <h1 class="mb-0 fs-4 fw-semibold">{{ title }}</h1>
+<div class="page-header">
+    <div>
+        <div class="page-eyebrow">Purchase orders</div>
+        <h1>{{ title }}</h1>
+        <p class="page-subtitle">Receiving an order adds its quantities to stock once. Received and canceled orders are final.</p>
+    </div>
 </div>
 
 <div class="card">    <div class="card-header d-flex justify-content-between align-items-center">
@@ -55,7 +56,7 @@
                     </div>
                     
                     <div class="mb-4">
-                        <label for="expected_delivery_date" class="form-label">Expected Delivery Date*</label>
+                        <label for="expected_delivery_date" class="form-label">Expected Delivery Date</label>
                         <div class="input-group">
                             <span class="input-group-text bg-transparent border-end-0">
                                 <i class="fas fa-truck-loading"></i>
@@ -132,12 +133,12 @@
                                             </td>
                                             <td style="width: 20%;">
                                                 <div class="input-group">
-                                                    <span class="input-group-text">$</span>
+                                                    <span class="input-group-text">₹</span>
                                                     <input type="number" name="items[{{ loop.index0 }}][unit_price]" class="form-control price-input" 
                                                         placeholder="0.00" step="0.01" min="0" required value="{{ item.unit_price }}">
                                                 </div>
                                             </td>
-                                            <td style="width: 15%;" class="item-total">${{ "%.2f"|format(item.total_price) }}</td>
+                                            <td style="width: 15%;" class="item-total">₹{{ "%.2f"|format(item.total_price) }}</td>
                                             <td style="width: 5%;" class="text-end">
                                                 <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn" {% if loop.first %}disabled{% endif %}>
                                                     <i class="fas fa-times"></i>
@@ -160,11 +161,11 @@
                                         </td>
                                         <td style="width: 20%;">
                                             <div class="input-group">
-                                                <span class="input-group-text">$</span>
+                                                <span class="input-group-text">₹</span>
                                                 <input type="number" name="items[0][unit_price]" class="form-control price-input" placeholder="0.00" step="0.01" min="0" required>
                                             </div>
                                         </td>
-                                        <td style="width: 15%;" class="item-total">$0.00</td>
+                                        <td style="width: 15%;" class="item-total">₹0.00</td>
                                         <td style="width: 5%;" class="text-end">
                                             <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn" disabled>
                                                 <i class="fas fa-times"></i>
@@ -176,7 +177,7 @@
                             <tfoot>
                                 <tr>
                                     <td colspan="3" class="text-end fw-bold">Grand Total:</td>
-                                    <td class="fw-bold" id="grand-total">$0.00</td>
+                                    <td class="fw-bold" id="grand-total">₹0.00</td>
                                     <td></td>
                                 </tr>
                             </tfoot>
@@ -237,7 +238,7 @@
             const price = parseFloat(priceInput.value) || 0;
             const total = quantity * price;
             
-            totalCell.textContent = '$' + total.toFixed(2);
+            totalCell.textContent = '₹' + total.toFixed(2);
             
             calculateGrandTotal();
         }
@@ -258,7 +259,7 @@
                 grandTotal += total;
             });
             
-            grandTotalDisplay.textContent = '$' + grandTotal.toFixed(2);
+            grandTotalDisplay.textContent = '₹' + grandTotal.toFixed(2);
         }
         
         // Add event listeners to all existing rows
@@ -302,11 +303,11 @@
                 </td>
                 <td style="width: 20%;">
                     <div class="input-group">
-                        <span class="input-group-text">$</span>
+                        <span class="input-group-text">₹</span>
                         <input type="number" name="items[${itemCount}][unit_price]" class="form-control price-input" placeholder="0.00" step="0.01" min="0" required>
                     </div>
                 </td>
-                <td style="width: 15%;" class="item-total">$0.00</td>
+                <td style="width: 15%;" class="item-total">₹0.00</td>
                 <td style="width: 5%;" class="text-end">
                     <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn">
                         <i class="fas fa-times"></i>

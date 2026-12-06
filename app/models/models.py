@@ -129,8 +129,7 @@ class PurchaseOrderItem(db.Model):
     def __repr__(self):
         return f'<PurchaseOrderItem {self.id}>'
 
-    def __repr__(self):
-        return f'<Mltable {self.name}>'
+
 class MLResult(db.Model):
     __tablename__ = 'ml_results'
     id                       = db.Column(db.Integer, primary_key=True)

@@ -3,7 +3,7 @@
 {% block title %}Analytics · Invio{% endblock %}
 
 {% block content %}
-{% set urgent = ml_results|selectattr("predicted_days_until_reorder", "equalto", 0)|list %}
+{% set urgent = ml_results|selectattr("predicted_days_until_reorder", "le", 0.05)|list %}
 {% set healthy = (ml_results|length) - (urgent|length) %}
 {% set hot = ml_results|selectattr("popularity_index", "equalto", 3)|list|length %}
 {% set pop_names = {1: 'Low', 2: 'Medium', 3: 'High'} %}
@@ -149,7 +149,7 @@
                         <td>{{ r.category_name }}</td>
                         <td>{{ r.supplier_name }}</td>
                         <td><span class="badge {{ {1: 'bg-secondary', 2: 'bg-info', 3: 'bg-primary'}.get(r.popularity_index, 'bg-secondary') }}">{{ pop_names.get(r.popularity_index, r.popularity_index) }}</span></td>
-                        <td class="text-end mono {{ 'text-danger fw-semibold' if r.predicted_days_until_reorder == 0 }}">{{ "%.1f"|format(r.predicted_days_until_reorder) }}</td>
+                        <td class="text-end mono {{ 'text-danger fw-semibold' if r.predicted_days_until_reorder <= 0.05 }}">{{ "%.1f"|format(r.predicted_days_until_reorder) }}</td>
                         <td class="summary-cell">{{ r.ai_summary }}</td>
                     </tr>
                     {% else %}
