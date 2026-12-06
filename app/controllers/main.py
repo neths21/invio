@@ -203,12 +203,12 @@ def index():
             
             # Fill daily data
             for day_date, total in stock_in_data:
-                day_str = day_date.strftime('%Y-%m-%d')
+                day_str = day_date if isinstance(day_date, str) else day_date.strftime('%Y-%m-%d')
                 if day_str in date_to_index:
                     stock_in_by_day[date_to_index[day_str]] = int(total)
             
             for day_date, total in stock_out_data:
-                day_str = day_date.strftime('%Y-%m-%d')
+                day_str = day_date if isinstance(day_date, str) else day_date.strftime('%Y-%m-%d')
                 if day_str in date_to_index:
                     stock_out_by_day[date_to_index[day_str]] = int(total)
         

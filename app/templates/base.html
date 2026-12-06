@@ -1,210 +1,237 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}AI Inventory Tracker{% endblock %}</title>
-    
-    <!-- Bootstrap CSS -->
+    <title>{% block title %}Invio{% endblock %}</title>
+
+    <!-- Apply saved theme before paint to avoid a flash -->
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem('invio-theme');
+                if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                document.documentElement.setAttribute('data-bs-theme', t);
+                if (localStorage.getItem('invio-sidebar') === 'collapsed') document.documentElement.classList.add('sidebar-collapsed');
+            } catch (e) {}
+        })();
+    </script>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-    
-    <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Custom CSS -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-    
+
+    {% block head_scripts %}{% endblock %}
     {% block extra_css %}{% endblock %}
 </head>
 <body class="app-body">
-    {% if current_user.is_authenticated %}
-    <div class="d-flex" id="wrapper">
-        <!-- Sidebar -->
-        <div class="sidebar" id="sidebar-wrapper">
-            <div class="sidebar-heading d-flex align-items-center">
-                <div class="logo-icon">
-                    <i class="fas fa-boxes-stacked"></i>
-                </div>
-                <div class="logo-text ms-2">Invio</div>
-            </div>
-            <div class="sidebar-divider"></div>
-            <div class="list-group list-group-flush">                <a href="{{ url_for('main.index') }}" class="list-group-item list-group-item-action py-3 {% if request.endpoint == 'main.index' %}active{% endif %}">
-                    <i class="fas fa-chart-line me-2"></i>
-                    <span>Dashboard</span>
-                </a>
-                <a href="{{ url_for('inventory.analytics_view') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.analytics' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-chart-bar me-2"></i>
-                    <span>Analytics</span>
-                </a>
-                <a href="{{ url_for('inventory.products') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.products' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-boxes me-2"></i>
-                    <span>Products</span>
-                </a>
-                <a href="{{ url_for('inventory.categories') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.categories' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-tags me-2"></i>
-                    <span>Categories</span>
-                </a>
-                <a href="{{ url_for('inventory.suppliers') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.suppliers' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-truck me-2"></i>
-                    <span>Suppliers</span>
-                </a>
-                <a href="{{ url_for('inventory.transactions') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.transactions' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-exchange-alt me-2"></i>
-                    <span>Transactions</span>
-                </a>                <a href="{{ url_for('inventory.purchase_orders') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.purchase_orders' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-file-invoice me-2"></i>
-                    <span>Purchase Orders</span>
-                </a>
-                <a href="{{ url_for('inventory.chatbot') }}" class="list-group-item list-group-item-action py-3 {% if 'inventory.chatbot' in request.endpoint %}active{% endif %}">
-                    <i class="fas fa-robot me-2"></i>
-                    <span>AI Chatbot</span>
-                </a>
-            </div>
-        </div>
-        <!-- /#sidebar-wrapper -->
-
-        <!-- Page Content -->
-        <div id="page-content-wrapper">
-            <!-- Top Navigation -->
-            <nav class="navbar navbar-expand-lg navbar-light topbar">
-                <div class="container-fluid px-4">
-                    <button class="btn" id="menu-toggle">
-                        <i class="fas fa-bars"></i>
-                    </button>
-                    
-                    <div class="d-flex align-items-center ms-auto">
-                        <div class="search-box me-3">
-                            <div class="input-group">
-                                <span class="input-group-text search-icon">
-                                    <i class="fas fa-search"></i>
-                                </span>
-                                <input type="text" class="form-control search-input" placeholder="Search">
-                            </div>
-                        </div>
-                        
-                        <div class="notification-dropdown dropdown me-3">
-                            <a class="nav-link position-relative" href="#" id="notificationsDropdown" role="button" data-bs-toggle="dropdown">
-                                <i class="fas fa-bell"></i>
-                                {% if notification_count and notification_count > 0 %}
-                                <span class="notification-badge badge rounded-pill">
-                                    {{ notification_count }}
-                                </span>
-                                {% endif %}
-                            </a>
-                            <div class="dropdown-menu dropdown-menu-end shadow notification-dropdown-menu" aria-labelledby="notificationsDropdown">
-                                <h6 class="dropdown-header">Notifications</h6>
-                                <div class="dropdown-divider"></div>
-                                <div class="notification-items">
-                                    {% if notifications %}
-                                        {% for notification in notifications[:5] %}
-                                            <a class="dropdown-item" href="{{ url_for('main.notifications') }}">
-                                                <div class="d-flex">
-                                                    <div class="notification-icon {% if not notification.read %}unread{% endif %}">
-                                                        <i class="fas fa-circle-exclamation"></i>
-                                                    </div>
-                                                    <div class="notification-content">
-                                                        <p class="mb-1 notification-text">{{ notification.message }}</p>
-                                                        <p class="mb-0 text-muted small">{{ notification.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
-                                                    </div>
-                                                </div>
-                                            </a>
-                                        {% endfor %}
-                                    {% else %}
-                                        <a class="dropdown-item text-center" href="#">No new notifications</a>
-                                    {% endif %}
-                                </div>
-                                <div class="dropdown-divider"></div>
-                                <a class="dropdown-item text-center" href="{{ url_for('main.notifications') }}">View All</a>
-                            </div>
-                        </div>
-                        
-                        <div class="user-dropdown dropdown">
-                            <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
-                                <div class="avatar-circle me-2">
-                                    <span class="initials">{{ current_user.username[:1].upper() }}</span>
-                                </div>
-                                <span class="d-none d-md-inline-block">{{ current_user.username }}</span>
-                            </a>
-                            <ul class="dropdown-menu dropdown-menu-end shadow">
-                                <li>
-                                    <a class="dropdown-item" href="#">
-                                        <i class="fas fa-user me-2"></i>Profile
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item" href="#">
-                                        <i class="fas fa-cog me-2"></i>Settings
-                                    </a>
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <a class="dropdown-item" href="{{ url_for('auth.logout') }}">
-                                        <i class="fas fa-sign-out-alt me-2"></i>Logout
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-            </nav>
-
-            <!-- Main Content Area -->
-            <div class="container-fluid px-4 py-4 main-content">
-                {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% if messages %}
-                        {% for category, message in messages %}
-                            <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show" role="alert">
-                                {{ message }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                            </div>
-                        {% endfor %}
-                    {% endif %}
-                {% endwith %}
-
-                {% block content %}{% endblock %}
-            </div>
-        </div>
-        <!-- /#page-content-wrapper -->
-    </div>
-    {% else %}
-    <!-- Auth Pages -->
-    <div class="auth-container">
+    {% macro flashes() %}
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
+                <div class="flash-stack">
                 {% for category, message in messages %}
                     <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show" role="alert">
                         {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                     </div>
                 {% endfor %}
+                </div>
             {% endif %}
         {% endwith %}
+    {% endmacro %}
 
-        {% block auth_content %}{% endblock %}
+    {% if current_user.is_authenticated %}
+    {% set ep = request.endpoint or '' %}
+    {% set nav = [
+        ('Overview', [
+            ('main.index', 'Dashboard', 'fa-solid fa-gauge-high', url_for('main.index'), ep == 'main.index'),
+            ('inventory.analytics_view', 'Analytics', 'fa-solid fa-chart-simple', url_for('inventory.analytics_view'), 'inventory.analytics' in ep),
+            ('main.notifications', 'Notifications', 'fa-regular fa-bell', url_for('main.notifications'), 'notification' in ep),
+        ]),
+        ('Inventory', [
+            ('inventory.products', 'Products', 'fa-solid fa-cube', url_for('inventory.products'), 'product' in ep and 'purchase' not in ep),
+            ('inventory.categories', 'Categories', 'fa-solid fa-layer-group', url_for('inventory.categories'), 'categor' in ep),
+            ('inventory.suppliers', 'Suppliers', 'fa-solid fa-truck-fast', url_for('inventory.suppliers'), 'supplier' in ep),
+        ]),
+        ('Operations', [
+            ('inventory.transactions', 'Transactions', 'fa-solid fa-arrow-right-arrow-left', url_for('inventory.transactions'), 'transaction' in ep),
+            ('inventory.purchase_orders', 'Purchase Orders', 'fa-solid fa-file-invoice', url_for('inventory.purchase_orders'), 'purchase' in ep),
+        ]),
+        ('Assistant', [
+            ('inventory.chatbot', 'AI Assistant', 'fa-solid fa-wand-magic-sparkles', url_for('inventory.chatbot'), 'chatbot' in ep),
+        ]),
+    ] %}
+    {% set ns = namespace(section='Dashboard', group='Overview') %}
+    {% for group, items in nav %}{% for item in items %}{% if item[4] %}{% set ns.section = item[1] %}{% set ns.group = group %}{% endif %}{% endfor %}{% endfor %}
+
+    <div class="app-shell" id="wrapper">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar-wrapper" aria-label="Main navigation">
+            <a href="{{ url_for('main.index') }}" class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="brand-name">Invio</span>
+            </a>
+
+            <nav class="sidebar-nav">
+                {% for group, items in nav %}
+                <div class="nav-group">
+                    <div class="nav-group-label">{{ group }}</div>
+                    {% for endpoint, label, icon, href, active in items %}
+                    <a href="{{ href }}" class="nav-link-item {% if active %}active{% endif %}" {% if active %}aria-current="page"{% endif %} data-label="{{ label }}">
+                        <i class="{{ icon }}"></i>
+                        <span class="nav-text">{{ label }}</span>
+                        {% if endpoint == 'main.notifications' and notification_count %}
+                        <span class="nav-count">{{ notification_count }}</span>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-user">
+                    <div class="avatar">{{ current_user.username[:1].upper() }}</div>
+                    <div class="sidebar-user-meta">
+                        <div class="sidebar-user-name">{{ current_user.username }}</div>
+                        <div class="sidebar-user-role">{{ 'Administrator' if current_user.is_admin else 'Member' }}</div>
+                    </div>
+                    <a href="{{ url_for('auth.logout') }}" class="sidebar-logout" title="Sign out" aria-label="Sign out">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    </a>
+                </div>
+            </div>
+        </aside>
+        <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+        <!-- Page Content -->
+        <div class="app-main" id="page-content-wrapper">
+            <header class="topbar">
+                <button class="icon-btn" id="menu-toggle" type="button" aria-label="Toggle navigation">
+                    <i class="fa-solid fa-bars-staggered"></i>
+                </button>
+
+                <nav class="crumbs" aria-label="Breadcrumb">
+                    <span class="crumb-muted">{{ ns.group }}</span>
+                    <i class="fa-solid fa-chevron-right crumb-sep"></i>
+                    <span class="crumb-current">{% block breadcrumb %}{{ ns.section }}{% endblock %}</span>
+                </nav>
+
+                <div class="topbar-actions">
+                    <label class="search-box" for="global-search">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="search" id="global-search" class="search-input" placeholder="Search this page…" autocomplete="off">
+                        <kbd class="search-kbd">/</kbd>
+                    </label>
+
+                    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle theme">
+                        <i class="fa-regular fa-moon theme-icon-dark"></i>
+                        <i class="fa-regular fa-sun theme-icon-light"></i>
+                    </button>
+
+                    <div class="dropdown">
+                        <button class="icon-btn position-relative" type="button" id="notificationsDropdown" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+                            <i class="fa-regular fa-bell"></i>
+                            {% if notification_count and notification_count > 0 %}
+                            <span class="notification-badge">{{ notification_count }}</span>
+                            {% endif %}
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end notification-dropdown-menu" aria-labelledby="notificationsDropdown">
+                            <div class="dropdown-title">
+                                <span>Notifications</span>
+                                <a href="{{ url_for('main.notifications') }}">View all</a>
+                            </div>
+                            <div class="notification-items">
+                                {% if notifications %}
+                                    {% for notification in notifications[:5] %}
+                                    <a class="notif-row" href="{{ url_for('main.notifications') }}">
+                                        <span class="notif-dot {% if not notification.is_read %}unread{% endif %}"></span>
+                                        <span class="notif-body">
+                                            <span class="notif-text">{{ notification.message }}</span>
+                                            <span class="notif-time">{{ notification.created_at.strftime('%b %d, %H:%M') }}</span>
+                                        </span>
+                                    </a>
+                                    {% endfor %}
+                                {% else %}
+                                    <div class="empty-mini">
+                                        <i class="fa-regular fa-bell-slash"></i>
+                                        <span>You're all caught up</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dropdown">
+                        <button class="user-chip" type="button" id="userDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="avatar avatar-sm">{{ current_user.username[:1].upper() }}</span>
+                            <span class="d-none d-md-inline">{{ current_user.username }}</span>
+                            <i class="fa-solid fa-chevron-down small opacity-50"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
+                            <li class="dropdown-meta">
+                                <div class="fw-semibold">{{ current_user.username }}</div>
+                                <div class="text-muted small">{{ current_user.email }}</div>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="{{ url_for('main.notifications') }}"><i class="fa-regular fa-bell"></i>Notifications</a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('inventory.chatbot') }}"><i class="fa-solid fa-wand-magic-sparkles"></i>AI Assistant</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}"><i class="fa-solid fa-arrow-right-from-bracket"></i>Sign out</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
+
+            <main class="main-content">
+                {{ flashes() }}
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% else %}
+    <div class="auth-shell">
+        <section class="auth-panel">
+            <div class="auth-panel-inner">
+                <a href="{{ url_for('auth.login') }}" class="brand brand-on-dark">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5 12 12l8-4.5M12 12v9" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="brand-name">Invio</span>
+                </a>
+                <div class="auth-pitch">
+                    <h2>Inventory that keeps up with you.</h2>
+                    <p>Track stock, suppliers and purchase orders in one place. Invio flags low stock before it's a problem and answers questions in plain language.</p>
+                </div>
+                <div class="auth-preview" aria-hidden="true">
+                    <div class="ap-row"><span class="ap-label">Stock health</span><span class="ap-pill ok">92% healthy</span></div>
+                    <div class="ap-bars">
+                        <span style="--h:46%"></span><span style="--h:62%"></span><span style="--h:38%"></span><span style="--h:74%"></span><span style="--h:58%"></span><span style="--h:88%"></span><span style="--h:66%"></span>
+                    </div>
+                    <div class="ap-row ap-alert"><i class="fa-solid fa-triangle-exclamation"></i><span>Headphones below reorder level</span></div>
+                </div>
+            </div>
+        </section>
+        <section class="auth-main">
+            <div class="auth-main-inner">
+                {{ flashes() }}
+                {% block auth_content %}{% endblock %}
+            </div>
+        </section>
     </div>
     {% endif %}
-    
-    <!-- Bootstrap Bundle with Popper -->
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    
-    <!-- 1) QuaggaJS from CDN -->
-    <script
-    src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js">
-    </script>
-<script>
-  console.log("Is Quagga defined? →", typeof Quagga);
-</script>
-
-
-    <!-- Custom JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-    
+
     {% block extra_scripts %}{% endblock %}
+    {% block extra_js %}{% endblock %}
 </body>
 </html>

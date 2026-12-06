@@ -18,8 +18,9 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
 class AIService:
     def __init__(self):
-        # New Gemini 2.0 API base URL
-        self.api_base_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+        # Model is configurable; the "-latest" alias avoids breakage when Google retires versions
+        model = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
+        self.api_base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         self.api_key = GEMINI_API_KEY
         
         if not self.api_key:
@@ -27,10 +28,14 @@ class AIService:
     
     def _generate_content(self, prompt):
         """Make API call to Gemini 2.0 Flash model"""
-        url = f"{self.api_base_url}?key={self.api_key}"
-        
+        if not self.api_key:
+            return "The AI assistant isn't configured yet. Set GEMINI_API_KEY in your .env file to enable it."
+        url = self.api_base_url
+
+        # Send the key in a header (never in the URL, so it can't leak into logs/errors)
         headers = {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key,
         }
         
         data = {
@@ -64,13 +69,14 @@ class AIService:
             return "Unable to generate content. Please try again later."
             
         except requests.exceptions.HTTPError as http_err:
-            logger.error(f"HTTP error occurred: {http_err}")
-            if response.status_code == 404:
-                logger.error("404 error: Check API endpoint URL is correct")
-            return f"Error generating content: {str(http_err)}"
+            status = http_err.response.status_code if http_err.response is not None else "unknown"
+            logger.error(f"Gemini HTTP error: status {status}")
+            if status == 404:
+                logger.error("404 error: check the GEMINI_MODEL name")
+            return f"The AI service returned an error (HTTP {status}). Please try again later."
         except Exception as e:
-            logger.error(f"Error calling Gemini API: {e}")
-            return f"Error generating content: {str(e)}"
+            logger.error(f"Error calling Gemini API: {type(e).__name__}")
+            return "The AI service is unavailable right now. Please try again later."
     
     def generate_low_stock_notification(self, product, supplier):
         """Generate a notification for low stock products"""

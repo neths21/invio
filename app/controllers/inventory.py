@@ -1,3 +1,4 @@
+import re
 from flask import Blueprint, render_template, redirect, url_for, flash, request, jsonify, session, send_file
 from flask_login import login_required, current_user
 from app.models.models import (
@@ -775,7 +776,10 @@ def chatbot_api():
     
     # Check if this is a confirmation for a pending update
     confirmation_words = ["yes", "confirm", "approved", "ok", "okay", "sure", "go ahead", "do it", "y", "yep", "yeah"]
-    is_confirmation = user_message.lower().strip() in confirmation_words or any(word in user_message.lower() for word in confirmation_words)
+    msg_lower = user_message.lower().strip()
+    is_confirmation = msg_lower in confirmation_words or any(
+        re.search(r'\b' + re.escape(word) + r'\b', msg_lower) for word in confirmation_words
+    )
     
     # If we have a pending update in session and the message is a confirmation
     if is_confirmation and 'pending_stock_update' in session:

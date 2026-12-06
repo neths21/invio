@@ -155,8 +155,8 @@ class ChatbotService:
         if message_lower in confirmation_words:
             return True
             
-        # Then check for partial matches
-        return any(word in message_lower for word in confirmation_words)
+        # Then check for whole-word/phrase matches (not substrings, so "how many" isn't a "y")
+        return any(re.search(r'\b' + re.escape(word) + r'\b', message_lower) for word in confirmation_words)
     
     def _is_stock_listing_request(self, message):
         """Check if the message is a request to list all stock"""

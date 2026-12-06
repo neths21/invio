@@ -70,6 +70,21 @@ def create_app():
     app.register_blueprint(auth_bp,      url_prefix='/auth')
     app.register_blueprint(inventory_bp, url_prefix='/inventory')
 
+    # ─── 6b) Make notifications available to every page (topbar bell) ─────────
+    @app.context_processor
+    def inject_notifications():
+        from flask_login import current_user
+        if not getattr(current_user, 'is_authenticated', False):
+            return {}
+        try:
+            from app.models.models import Notification
+            return {
+                'notification_count': Notification.query.filter_by(is_read=False).count(),
+                'notifications': Notification.query.order_by(Notification.created_at.desc()).limit(5).all(),
+            }
+        except Exception:
+            return {}
+
     # ─── 7) Create DB tables & test connection ──────────────────────────────────
     with app.app_context():
         try:

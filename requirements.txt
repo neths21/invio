@@ -8,3 +8,13 @@ email-validator==2.1.0
 flask-wtf==1.2.1
 flask-login==0.6.3
 waitress==2.1.2
+
+flask-mail
+sqlalchemy<2.1
+pillow
+numpy
+pandas
+scikit-learn
+pyzbar
+google-generativeai
+werkzeug<3

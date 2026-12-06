@@ -1,0 +1,12 @@
+{% macro field(f, icon, placeholder, autocomplete='') %}
+<div class="mb-3">
+    <label for="{{ f.id }}" class="form-label">{{ f.label.text }}</label>
+    <div class="input-group">
+        <span class="input-group-text"><i class="{{ icon }}"></i></span>
+        {{ f(class="form-control" + (" is-invalid" if f.errors else ""), placeholder=placeholder, autocomplete=autocomplete) }}
+    </div>
+    {% if f.errors %}
+    <div class="invalid-feedback d-block">{{ f.errors|join(' ') }}</div>
+    {% endif %}
+</div>
+{% endmacro %}
