@@ -216,8 +216,18 @@ def index():
         stock_in_by_month = stock_in_by_day
         stock_out_by_month = stock_out_by_day
     
+    # Most urgent AI-written product summaries from the latest analytics run
+    ai_alerts = []
+    try:
+        from app.services.analysis_service import AnalysisService
+        latest = [r for r in AnalysisService.get_latest_results() if r.ai_summary]
+        ai_alerts = sorted(latest, key=lambda r: r.predicted_days_until_reorder)[:3]
+    except Exception:
+        ai_alerts = []
+
     return render_template(
         'dashboard.html',
+        ai_alerts=ai_alerts,
         product_count=product_count,
         category_count=category_count,
         supplier_count=supplier_count,

@@ -172,6 +172,26 @@
             </div>
         </div>
 
+        {% if ai_alerts %}
+        <div class="card">
+            <div class="card-header justify-content-between">
+                <h5>AI insights</h5>
+                <a href="{{ url_for('inventory.analytics_view') }}" class="btn btn-sm btn-outline-secondary">Analytics</a>
+            </div>
+            <div>
+                {% for r in ai_alerts %}
+                <div class="row-item">
+                    <span class="alert-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+                    <div class="min-w-0">
+                        <div class="row-item-title">{{ r.product_name }}</div>
+                        <div class="row-item-sub">{{ r.ai_summary }}</div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Purchase orders -->
         <div class="card">
             <div class="card-header justify-content-between">

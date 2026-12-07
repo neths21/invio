@@ -51,6 +51,7 @@
         ('Overview', [
             ('main.index', 'Dashboard', 'fa-solid fa-gauge-high', url_for('main.index'), ep == 'main.index'),
             ('inventory.analytics_view', 'Analytics', 'fa-solid fa-chart-simple', url_for('inventory.analytics_view'), 'inventory.analytics' in ep),
+            ('inventory.insights', 'Insights', 'fa-solid fa-lightbulb', url_for('inventory.insights'), 'insights' in ep),
             ('main.notifications', 'Notifications', 'fa-regular fa-bell', url_for('main.notifications'), 'notification' in ep),
         ]),
         ('Inventory', [
@@ -61,11 +62,13 @@
         ('Operations', [
             ('inventory.transactions', 'Transactions', 'fa-solid fa-arrow-right-arrow-left', url_for('inventory.transactions'), 'transaction' in ep),
             ('inventory.purchase_orders', 'Purchase Orders', 'fa-solid fa-file-invoice', url_for('inventory.purchase_orders'), 'purchase' in ep),
+            ('ops.stock_count', 'Stock Count', 'fa-solid fa-clipboard-check', url_for('ops.stock_count'), 'stock_count' in ep),
+            ('ops.batches', 'Batches & Expiry', 'fa-solid fa-hourglass-end', url_for('ops.batches'), 'batches' in ep or 'write_off' in ep),
         ]),
         ('Assistant', [
             ('inventory.chatbot', 'AI Assistant', 'fa-solid fa-wand-magic-sparkles', url_for('inventory.chatbot'), 'chatbot' in ep),
         ]),
-    ] %}
+    ] + ([('Admin', [('ops.audit_log', 'Audit Log', 'fa-solid fa-clock-rotate-left', url_for('ops.audit_log'), 'audit' in ep)])] if current_user.is_admin else []) %}
     {% set ns = namespace(section='Dashboard', group='Overview') %}
     {% for group, items in nav %}{% for item in items %}{% if item[4] %}{% set ns.section = item[1] %}{% set ns.group = group %}{% endif %}{% endfor %}{% endfor %}
 

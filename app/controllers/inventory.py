@@ -26,6 +26,8 @@ from app.services.barcode_service import decode_dataurl_to_barcode_text
 from app.services.analysis_service import AnalysisService
 from app.services.email_service import EmailService
 from app.services import purchasing_service as po_service
+from app.services import insights_service
+from app.services import audit_service
 from app.services.html_sanitizer import sanitize_json_fields
 from flask import current_app
 
@@ -115,7 +117,8 @@ def add_product():
                     created_by=current_user.id
                 )
                 db.session.add(transaction)
-                db.session.commit()
+            audit_service.record('product.create', 'product', product.id, product.name)
+            db.session.commit()
 
             flash("Product added successfully", "success")
             return redirect(url_for("inventory.products"))
@@ -187,6 +190,7 @@ def edit_product(product_id):
                 )
                 db.session.add(transaction)
             
+            audit_service.record('product.update', 'product', product.id, product.name)
             db.session.commit()
             po_service.refresh_low_stock()
             flash('Product updated successfully', 'success')
@@ -213,6 +217,7 @@ def delete_product(product_id):
     Notification.query.filter_by(product_id=product_id).delete()
     MLResult.query.filter_by(product_id=product_id).delete()
 
+    audit_service.record('product.delete', 'product', product_id, product.name)
     db.session.delete(product)
     db.session.commit()
 
@@ -607,6 +612,7 @@ def update_purchase_order_status(order_id):
         order.status = new_status
         if new_status == 'received':
             po_service.receive(order, current_user.id)
+        audit_service.record('po.status', 'purchase_order', order.id, f'PO-{order.id:04d} -> {new_status}')
         db.session.commit()
         if new_status == 'received':
             po_service.refresh_low_stock()
@@ -865,3 +871,24 @@ def analytics_email():
             success=False,
             error="Couldn't send the report email. Check the MAIL_* settings in your .env file."
         ), 500
+
+
+@inventory_bp.route('/insights')
+@login_required
+def insights():
+    data = insights_service.build_insights()
+    return render_template('inventory/insights.html', d=data)
+
+
+@inventory_bp.route('/insights/draft-orders', methods=['POST'])
+@login_required
+def insights_draft_orders():
+    orders = insights_service.create_draft_orders(current_user.id)
+    if orders:
+        audit_service.record('po.auto_draft', 'purchase_order', None, f'{len(orders)} draft order(s) from suggestions')
+        db.session.commit()
+    if orders:
+        flash(f'Created {len(orders)} draft purchase order(s). Review and approve them below.', 'success')
+        return redirect(url_for('inventory.purchase_orders'))
+    flash('Nothing to order: no low-stock products without an open purchase order.', 'info')
+    return redirect(url_for('inventory.insights'))

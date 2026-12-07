@@ -83,9 +83,11 @@ def create_app():
     from app.controllers.main      import main_bp
     from app.controllers.auth      import auth_bp
     from app.controllers.inventory import inventory_bp
+    from app.controllers.operations import ops_bp
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp,      url_prefix='/auth')
     app.register_blueprint(inventory_bp, url_prefix='/inventory')
+    app.register_blueprint(ops_bp,       url_prefix='/inventory')
 
     # ─── 6a) Currency filters (Indian Rupees, lakh/crore grouping) ──────────────
     def _inr(value, decimals=2):

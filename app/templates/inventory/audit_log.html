@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}Audit Log · Invio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Audit log</h1>
+        <p class="page-subtitle">Who changed what, and when. Visible to administrators only.</p>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if pagination.items %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead><tr><th>When (UTC)</th><th>User</th><th>Action</th><th>Detail</th></tr></thead>
+                <tbody>
+                    {% for e in pagination.items %}
+                    <tr>
+                        <td class="mono text-nowrap">{{ e.created_at.strftime('%d %b %Y %H:%M') }}</td>
+                        <td>{{ e.username or 'system' }}</td>
+                        <td><span class="badge bg-info mono">{{ e.action }}</span></td>
+                        <td>{{ e.detail or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if pagination.pages > 1 %}
+        <nav class="p-3" aria-label="Audit log pages">
+            <ul class="pagination mb-0 justify-content-center">
+                <li class="page-item {{ 'disabled' if not pagination.has_prev }}"><a class="page-link" href="{{ url_for('ops.audit_log', page=pagination.prev_num) if pagination.has_prev else '#' }}">Previous</a></li>
+                <li class="page-item disabled"><span class="page-link">Page {{ pagination.page }} of {{ pagination.pages }}</span></li>
+                <li class="page-item {{ 'disabled' if not pagination.has_next }}"><a class="page-link" href="{{ url_for('ops.audit_log', page=pagination.next_num) if pagination.has_next else '#' }}">Next</a></li>
+            </ul>
+        </nav>
+        {% endif %}
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+            <div class="empty-title">No activity recorded yet</div>
+            <div>Product, stock count, batch and purchase order changes will appear here.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -155,3 +155,34 @@ class MLResult(db.Model):
 
     def __repr__(self):
         return f'<MLResult {self.id} Run:{self.run_id} Product:{self.product_id}>'
+
+class AuditLog(db.Model):
+    """Who did what, and when. Written by app.services.audit_service."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    username = db.Column(db.String(64))
+    action = db.Column(db.String(40), nullable=False)     # e.g. 'product.create'
+    entity = db.Column(db.String(40))                      # e.g. 'product'
+    entity_id = db.Column(db.Integer)
+    detail = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+    def __repr__(self):
+        return f'<AuditLog {self.id} {self.action}>'
+
+
+class ProductBatch(db.Model):
+    """A received lot of a product, with an optional expiry date (for FEFO picking)."""
+    id = db.Column(db.Integer, primary_key=True)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    batch_number = db.Column(db.String(50), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False, default=0)   # units still on hand from this lot
+    expiry_date = db.Column(db.Date)
+    received_at = db.Column(db.DateTime, default=datetime.utcnow)
+    notes = db.Column(db.String(200))
+    created_by = db.Column(db.Integer, db.ForeignKey('user.id'))
+
+    product = db.relationship('Product', backref='batches')
+
+    def __repr__(self):
+        return f'<ProductBatch {self.batch_number}>'

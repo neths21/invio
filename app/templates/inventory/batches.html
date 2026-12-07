@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+
+{% block title %}Batches & Expiry · Invio{% endblock %}
+
+{% block content %}
+{% macro err(field) %}{% if errors.get(field) %}<div class="invalid-feedback d-block">{{ errors[field] }}</div>{% endif %}{% endmacro %}
+
+<div class="page-header">
+    <div>
+        <h1>Batches &amp; expiry</h1>
+        <p class="page-subtitle">Track lots with expiry dates. The oldest-expiring batch of each product should be used first (FEFO).</p>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Active batches</span><span class="kpi-icon"><i class="fa-solid fa-boxes-stacked"></i></span></div>
+        <div class="kpi-value">{{ rows|length }}</div>
+        <div class="kpi-foot"><span>With units on hand</span></div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Expired</span><span class="kpi-icon"><i class="fa-solid fa-triangle-exclamation"></i></span></div>
+        <div class="kpi-value {{ 'text-danger' if counts.expired }}">{{ counts.expired }}</div>
+        <div class="kpi-foot"><span>Write off to remove from stock</span></div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Expiring soon</span><span class="kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span></div>
+        <div class="kpi-value {{ 'text-warning' if counts.soon }}">{{ counts.soon }}</div>
+        <div class="kpi-foot"><span>Within {{ warn_days }} days</span></div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header"><h5>Receive a batch</h5></div>
+            <div class="card-body">
+                <form method="post" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="product_id">Product</label>
+                        <select class="form-select {{ 'is-invalid' if errors.get('product_id') }}" id="product_id" name="product_id" required>
+                            <option value="">Choose a product</option>
+                            {% for p in products %}
+                            <option value="{{ p.id }}" {{ 'selected' if values.get('product_id') == p.id|string }}>{{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                        {{ err('product_id') }}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="batch_number">Batch number</label>
+                        <input type="text" class="form-control mono {{ 'is-invalid' if errors.get('batch_number') }}" id="batch_number" name="batch_number" maxlength="50" value="{{ values.get('batch_number', '') }}" required>
+                        {{ err('batch_number') }}
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label class="form-label" for="quantity">Quantity</label>
+                            <input type="number" min="1" class="form-control mono {{ 'is-invalid' if errors.get('quantity') }}" id="quantity" name="quantity" value="{{ values.get('quantity', '') }}" required>
+                            {{ err('quantity') }}
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="expiry_date">Expiry date</label>
+                            <input type="date" class="form-control {{ 'is-invalid' if errors.get('expiry_date') }}" id="expiry_date" name="expiry_date" value="{{ values.get('expiry_date', '') }}">
+                            {{ err('expiry_date') }}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="notes">Notes</label>
+                        <input type="text" class="form-control" id="notes" name="notes" maxlength="200" value="{{ values.get('notes', '') }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100"><i class="fa-solid fa-plus me-1"></i> Record batch</button>
+                    <div class="form-text mt-2">Recording a batch also adds its units to the product's stock.</div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header"><h5>Batches on hand</h5></div>
+            <div class="card-body p-0">
+                {% if rows %}
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr><th>Product</th><th>Batch</th><th class="text-end">Units</th><th>Expiry</th><th>Status</th><th class="text-end">Action</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for b, state, days in rows %}
+                            <tr>
+                                <td class="fw-medium text-body-emphasis">
+                                    {{ b.product.name }}
+                                    {% if first_for.get(b.product_id) == b.id and state != 'expired' %}<span class="badge bg-primary ms-1">Use first</span>{% endif %}
+                                </td>
+                                <td class="mono">{{ b.batch_number }}</td>
+                                <td class="text-end mono">{{ b.quantity }}</td>
+                                <td>{{ b.expiry_date.strftime('%d %b %Y') if b.expiry_date else '—' }}</td>
+                                <td>
+                                    {% if state == 'expired' %}<span class="badge bg-danger">Expired {{ -days }}d ago</span>
+                                    {% elif state == 'soon' %}<span class="badge bg-warning">{{ days }}d left</span>
+                                    {% elif state == 'ok' %}<span class="badge bg-success">{{ days }}d left</span>
+                                    {% else %}<span class="badge bg-secondary">No expiry</span>{% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" action="{{ url_for('ops.write_off_batch', batch_id=b.id) }}" class="d-inline"
+                                          onsubmit="return confirm('Write off batch {{ b.batch_number|e }}? {{ b.quantity }} unit(s) will be removed from stock.');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Write off batch {{ b.batch_number }}">
+                                            <i class="fa-solid fa-trash-can me-1"></i> Write off
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon"><i class="fa-solid fa-boxes-stacked"></i></div>
+                    <div class="empty-title">No batches recorded</div>
+                    <div>Use the form to record the first lot.</div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

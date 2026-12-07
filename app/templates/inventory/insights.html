@@ -1,0 +1,259 @@
+{% extends 'base.html' %}
+
+{% block title %}Insights · Invio{% endblock %}
+
+{% block content %}
+{% set abc_badge = {'A': 'bg-primary', 'B': 'bg-info', 'C': 'bg-secondary'} %}
+{% set abc_note = {'A': 'Top sellers. Never run out.', 'B': 'Steady movers. Review regularly.', 'C': 'Long tail. Keep lean.'} %}
+
+<div class="page-header">
+    <div>
+        <h1>Insights</h1>
+        <p class="page-subtitle">What matters, what is wasted, what is coming, and what to order. Based on the last {{ d.days }} days.</p>
+    </div>
+</div>
+
+<div class="kpi-grid">
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Stock value</span><span class="kpi-icon"><i class="fa-solid fa-vault"></i></span></div>
+        <div class="kpi-value">{{ d.total_value|inr }}</div>
+        <div class="kpi-foot"><span>At unit price</span></div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Revenue ({{ d.days }}d)</span><span class="kpi-icon"><i class="fa-solid fa-coins"></i></span></div>
+        <div class="kpi-value">{{ d.total_revenue|inr }}</div>
+        <div class="kpi-foot"><span>From outgoing stock</span></div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Dead stock</span><span class="kpi-icon"><i class="fa-solid fa-box-archive"></i></span></div>
+        <div class="kpi-value {{ 'text-warning' if d.dead }}">{{ d.dead_value|inr }}</div>
+        <div class="kpi-foot"><span>{{ d.dead|length }} product(s), no sales in {{ d.dead_days }}d</span></div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-top"><span class="kpi-label">Running out soon</span><span class="kpi-icon"><i class="fa-solid fa-hourglass-half"></i></span></div>
+        <div class="kpi-value {{ 'text-danger' if d.at_risk }}">{{ d.at_risk|length }}</div>
+        <div class="kpi-foot"><span>Under 14 days of cover</span></div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <div>
+            <h5>Suggested purchase orders</h5>
+            <div class="text-muted small fw-normal">Low-stock products grouped by supplier, excluding anything already on an open order.</div>
+        </div>
+        {% if d.suggestions %}
+        <form method="post" action="{{ url_for('inventory.insights_draft_orders') }}" class="ms-auto">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-file-circle-plus me-1"></i> Create {{ d.suggestions|length }} draft order{{ 's' if d.suggestions|length != 1 }}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body p-0">
+        {% if d.suggestions %}
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead>
+                    <tr><th>Supplier</th><th>Product</th><th class="text-end">In stock</th><th class="text-end">Order qty</th><th class="text-end">Line total</th></tr>
+                </thead>
+                <tbody>
+                    {% for s in d.suggestions %}
+                    {% for l in s.lines %}
+                    <tr>
+                        {% if loop.first %}<td rowspan="{{ s.lines|length }}" class="fw-medium text-body-emphasis">{{ s.supplier.name }}<div class="text-muted small mono">{{ s.total|inr }}</div></td>{% endif %}
+                        <td>{{ l.product.name }}</td>
+                        <td class="text-end mono">{{ l.product.quantity_in_stock }}</td>
+                        <td class="text-end mono">{{ l.quantity }}</td>
+                        <td class="text-end mono">{{ (l.quantity * l.unit_price)|inr }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i class="fa-solid fa-check"></i></div>
+            <div class="empty-title">Nothing to reorder</div>
+            <div>Every low-stock product is already on an open order, or stock is healthy.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <div>
+            <h5>ABC analysis</h5>
+            <div class="text-muted small fw-normal">Products ranked by revenue. A covers the first 80%, B the next 15%, C the rest.</div>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 mb-3">
+            {% for c in ['A', 'B', 'C'] %}
+            {% set k = d.classes[c] %}
+            <div class="col-md-4">
+                <div class="border rounded-3 p-3 h-100">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <span class="badge {{ abc_badge[c] }}">Class {{ c }}</span>
+                        <span class="text-muted small">{{ k.count }} product{{ 's' if k.count != 1 }}</span>
+                    </div>
+                    <div class="kpi-value">{{ '%.0f'|format(k.revenue_pct) }}%</div>
+                    <div class="progress my-2" role="progressbar" aria-label="Class {{ c }} share of revenue" aria-valuenow="{{ '%.0f'|format(k.revenue_pct) }}" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-bar" style="width: {{ '%.0f'|format(k.revenue_pct) }}%"></div>
+                    </div>
+                    <div class="text-muted small">{{ abc_note[c] }} Stock held: <span class="mono">{{ k.stock_value|inr }}</span></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <div>
+            <h5>Demand trend and days of cover</h5>
+            <div class="text-muted small fw-normal">Linear regression on weekly sales projects the next 4 weeks; cover is stock divided by that rate.</div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Product</th><th>Class</th>
+                        <th class="text-end">Revenue</th>
+                        <th class="text-end">Stock</th>
+                        <th>Trend</th>
+                        <th class="text-end">Forecast / day</th>
+                        <th class="text-end">Days of cover</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for i in d['items'] %}
+                    <tr>
+                        <td class="fw-medium text-body-emphasis">{{ i.product.name }}</td>
+                        <td><span class="badge {{ abc_badge[i.abc] }}">{{ i.abc }}</span></td>
+                        <td class="text-end mono">{{ i.revenue|inr }}</td>
+                        <td class="text-end mono">{{ i.stock }}</td>
+                        <td>
+                            {% if i.trend == 'rising' %}<span class="badge bg-success"><i class="fa-solid fa-arrow-trend-up me-1"></i>Rising</span>
+                            {% elif i.trend == 'falling' %}<span class="badge bg-warning"><i class="fa-solid fa-arrow-trend-down me-1"></i>Falling</span>
+                            {% else %}<span class="badge bg-secondary"><i class="fa-solid fa-minus me-1"></i>Steady</span>{% endif %}
+                        </td>
+                        <td class="text-end mono">{{ '%.1f'|format(i.daily_rate) }}</td>
+                        <td class="text-end mono {{ 'text-danger fw-semibold' if i.cover_days is not none and i.cover_days <= 14 }}">
+                            {% if i.cover_days is none %}No demand{% else %}{{ '%.0f'|format(i.cover_days) }}{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="7">
+                        <div class="empty-state">
+                            <div class="empty-icon"><i class="fa-solid fa-cube"></i></div>
+                            <div class="empty-title">No products yet</div>
+                            <a href="{{ url_for('inventory.add_product') }}" class="btn btn-primary mt-2">Add a product</a>
+                        </div>
+                    </td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <div>
+            <h5>Supplier scorecards</h5>
+            <div class="text-muted small fw-normal">Delivery performance from purchase orders. On time means received by the expected date.</div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if d.scorecards %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Supplier</th>
+                        <th class="text-end">Orders</th>
+                        <th class="text-end">Received</th>
+                        <th class="text-end">Canceled</th>
+                        <th style="min-width: 10rem">On-time delivery</th>
+                        <th class="text-end">Avg lead time</th>
+                        <th class="text-end">Spend (received)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in d.scorecards %}
+                    <tr>
+                        <td class="fw-medium text-body-emphasis">{{ c.supplier.name }}</td>
+                        <td class="text-end mono">{{ c.orders }}</td>
+                        <td class="text-end mono">{{ c.received }}</td>
+                        <td class="text-end mono">{{ c.canceled }}</td>
+                        <td>
+                            {% if c.on_time_pct is none %}<span class="text-muted">No data yet</span>
+                            {% else %}
+                            {% set pct = c.on_time_pct %}
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" role="progressbar" aria-label="On-time delivery" aria-valuenow="{{ '%.0f'|format(pct) }}" aria-valuemin="0" aria-valuemax="100">
+                                    <div class="progress-bar {{ 'bg-success' if pct >= 80 }}" style="width: {{ '%.0f'|format(pct) }}%"></div>
+                                </div>
+                                <span class="mono small">{{ '%.0f'|format(pct) }}%</span>
+                                {% if pct >= 80 %}<span class="badge bg-success">Reliable</span>{% elif pct >= 50 %}<span class="badge bg-warning">Mixed</span>{% else %}<span class="badge bg-danger">Late</span>{% endif %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td class="text-end mono">{{ '%.1f days'|format(c.avg_lead_days) if c.avg_lead_days is not none else '—' }}</td>
+                        <td class="text-end mono">{{ c.spend|inr }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i class="fa-solid fa-truck-fast"></i></div>
+            <div class="empty-title">No purchase orders yet</div>
+            <a href="{{ url_for('inventory.add_purchase_order') }}" class="btn btn-primary mt-2">Create a purchase order</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div>
+            <h5>Dead stock</h5>
+            <div class="text-muted small fw-normal">In stock but not sold for {{ d.dead_days }} days. Cash tied up on the shelf.</div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if d.dead %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead><tr><th>Product</th><th class="text-end">Units</th><th class="text-end">Value tied up</th><th>Last sale</th></tr></thead>
+                <tbody>
+                    {% for i in d.dead %}
+                    <tr>
+                        <td class="fw-medium text-body-emphasis">{{ i.product.name }}</td>
+                        <td class="text-end mono">{{ i.stock }}</td>
+                        <td class="text-end mono">{{ i.stock_value|inr }}</td>
+                        <td>{{ i.last_sale.strftime('%d %b %Y') if i.last_sale else 'Never sold' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon"><i class="fa-solid fa-check"></i></div>
+            <div class="empty-title">No dead stock</div>
+            <div>Everything on the shelf has sold recently.</div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

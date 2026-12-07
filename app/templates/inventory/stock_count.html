@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+
+{% block title %}Stock Count · Invio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Stock count</h1>
+        <p class="page-subtitle">Enter what is physically on the shelf. Differences are saved as adjustments. Leave a row blank to skip it.</p>
+    </div>
+    <div class="page-actions">
+        <span class="badge bg-info" id="varianceSummary" aria-live="polite">No counts entered</span>
+    </div>
+</div>
+
+<form method="post" id="countForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="card">
+        <div class="card-body p-0">
+            {% if products %}
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>SKU</th>
+                            <th class="text-end">System qty</th>
+                            <th style="width: 9rem">Counted</th>
+                            <th class="text-end">Variance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in products %}
+                        <tr>
+                            <td class="fw-medium text-body-emphasis">{{ p.name }}</td>
+                            <td class="mono">{{ p.sku or '—' }}</td>
+                            <td class="text-end mono">{{ p.quantity_in_stock }}</td>
+                            <td>
+                                <label class="visually-hidden" for="count-{{ p.id }}">Counted quantity for {{ p.name }}</label>
+                                <input type="number" min="0" step="1" inputmode="numeric" class="form-control form-control-sm mono count-input"
+                                       id="count-{{ p.id }}" name="counted[{{ p.id }}]" data-system="{{ p.quantity_in_stock }}">
+                            </td>
+                            <td class="text-end mono variance-cell" data-for="count-{{ p.id }}">—</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon"><i class="fa-solid fa-cube"></i></div>
+                <div class="empty-title">No products to count</div>
+                <a href="{{ url_for('inventory.add_product') }}" class="btn btn-primary mt-2">Add a product</a>
+            </div>
+            {% endif %}
+        </div>
+        {% if products %}
+        <div class="card-footer d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-check me-1"></i> Save count</button>
+        </div>
+        {% endif %}
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const inputs = document.querySelectorAll('.count-input');
+    const summary = document.getElementById('varianceSummary');
+    function update() {
+        let entered = 0, off = 0;
+        inputs.forEach(function (i) {
+            const cell = document.querySelector('.variance-cell[data-for="' + i.id + '"]');
+            if (i.value === '') { cell.textContent = '—'; cell.className = 'text-end mono variance-cell'; return; }
+            entered++;
+            const diff = parseInt(i.value, 10) - parseInt(i.dataset.system, 10);
+            if (isNaN(diff)) { cell.textContent = '—'; return; }
+            if (diff !== 0) off++;
+            cell.textContent = diff === 0 ? 'Match' : (diff > 0 ? '+' : '') + diff;
+            cell.className = 'text-end mono variance-cell ' + (diff === 0 ? 'text-muted' : diff < 0 ? 'text-danger fw-semibold' : 'text-warning fw-semibold');
+        });
+        summary.textContent = entered ? entered + ' counted, ' + off + ' differ' : 'No counts entered';
+    }
+    inputs.forEach(function (i) { i.addEventListener('input', update); });
+    document.getElementById('countForm').addEventListener('submit', function (e) {
+        const n = parseInt(summary.textContent, 10) || 0;
+        if (n && !confirm('Save this count? Stock levels will be adjusted to the counted quantities.')) e.preventDefault();
+    });
+})();
+</script>
+{% endblock %}

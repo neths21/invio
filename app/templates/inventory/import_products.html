@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Import Products · Invio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Import products</h1>
+        <p class="page-subtitle">Bulk-add products from a CSV file. Existing SKUs are skipped, never overwritten.</p>
+    </div>
+    <div class="page-actions">
+        <a href="{{ url_for('inventory.products') }}" class="btn btn-outline-secondary">Back to products</a>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h5>Upload</h5></div>
+            <div class="card-body">
+                <form method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="file">CSV file (max 1 MB, 1000 rows)</label>
+                        <input type="file" class="form-control" id="file" name="file" accept=".csv,text/csv" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-file-import me-1"></i> Import</button>
+                </form>
+            </div>
+        </div>
+
+        {% if result %}
+        <div class="card mt-3">
+            <div class="card-header"><h5>Result</h5></div>
+            <div class="card-body">
+                <p class="mb-2">
+                    <span class="badge bg-success">{{ result.created }} created</span>
+                    <span class="badge bg-secondary">{{ result.skipped }} skipped (SKU exists)</span>
+                    <span class="badge {{ 'bg-danger' if result.errors else 'bg-secondary' }}">{{ result.errors|length }} problem(s)</span>
+                </p>
+                {% if result.errors %}
+                <ul class="mb-0 small">
+                    {% for e in result.errors[:50] %}<li>{{ e }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h5>Format</h5></div>
+            <div class="card-body">
+                <p>The first row must be a header. <span class="mono">name</span> and <span class="mono">unit_price</span> are required; the rest are optional.</p>
+                <p class="mono small mb-2">{{ columns|join(', ') }}</p>
+                <p class="text-muted small mb-0">Categories are created if missing. Suppliers must already exist. The Export button on the products page produces a file in this format.</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
