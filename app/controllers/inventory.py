@@ -20,7 +20,6 @@ import json
 from collections import defaultdict
 from PIL import Image
 from io import BytesIO
-from pyzbar.pyzbar import decode
 import base64
 from app.services.barcode_service import decode_dataurl_to_barcode_text
 from app.services.analysis_service import AnalysisService

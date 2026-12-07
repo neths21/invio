@@ -4,7 +4,6 @@ import base64
 import binascii
 from io import BytesIO
 from PIL import Image
-from pyzbar.pyzbar import decode
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
@@ -45,6 +44,12 @@ def extract_barcode_text_from_pil_image(pil_img: Image.Image) -> str | None:
     Run pyzbar.decode on the given PIL image. If a barcode is found,
     return its text (as a string). Otherwise return None.
     """
+    try:
+        # Imported here because pyzbar needs the native zbar library, which some hosts (e.g. Vercel)
+        # don't have. Importing it at module level would stop the whole app from starting.
+        from pyzbar.pyzbar import decode
+    except (ImportError, OSError):
+        raise ValueError("Barcode scanning isn't available on this server. Type the SKU instead.")
     barcodes = decode(pil_img)
     if not barcodes:
         return None
