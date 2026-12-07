@@ -819,7 +819,7 @@ def analytics_email():
 @login_required
 def insights():
     data = insights_service.build_insights()
-    return render_template('inventory/insights.html', d=data)
+    return render_template('inventory/insights.html', d=data, briefing=insights_service.build_briefing(data))
 
 
 @inventory_bp.route('/insights/draft-orders', methods=['POST'])
