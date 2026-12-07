@@ -51,3 +51,4 @@ Guidance for AI agents working on Invio (Flask inventory app).
 - Run the app and verify UI changes in the browser (light + dark, desktop + mobile) before calling them done.
 - Keep changes minimal and scoped; do not refactor unrelated code.
 - Commit only when asked. Never commit secrets.
+- Commit messages are a single line (subject only, no body). Never add a `Co-Authored-By` line or any Claude/AI attribution to commits or PR descriptions.

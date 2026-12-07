@@ -1,8 +1,67 @@
 from app.services.ai_service import AIService
-from app.models.models import Product, Supplier, InventoryTransaction
+from app.models.models import Product, Supplier, InventoryTransaction, ChatbotAction
 from app import db
-from datetime import datetime
+from app.services import audit_service
+from datetime import datetime, timedelta
+import logging
 import re
+import uuid
+
+MAX_STOCK_CHANGE = 1_000_000
+ACTION_TTL = timedelta(minutes=10)
+
+
+def propose_action(user_id, product_id, signed_quantity):
+    """Store a pending stock change server-side. Returns its single-use id."""
+    if not 0 < abs(signed_quantity) <= MAX_STOCK_CHANGE:
+        raise ValueError('Quantity must be between 1 and 1,000,000.')
+    action = ChatbotAction(id=str(uuid.uuid4()), user_id=user_id, product_id=product_id, quantity=signed_quantity)
+    db.session.add(action)
+    db.session.commit()
+    return action.id
+
+
+def confirm_action(action_id, user_id):
+    """Apply a pending change at most once. Returns (ok, message).
+
+    The claim is one atomic UPDATE ... WHERE consumed = false, so replaying an old
+    session cookie, double-clicking, or racing two requests can never apply it twice.
+    """
+    try:
+        claimed = ChatbotAction.query.filter(
+            ChatbotAction.id == action_id,
+            ChatbotAction.user_id == user_id,
+            ChatbotAction.consumed.is_(False),
+            ChatbotAction.created_at >= datetime.utcnow() - ACTION_TTL,
+        ).update({'consumed': True}, synchronize_session=False)
+        if not claimed:
+            db.session.rollback()
+            return False, 'No pending stock update. It may have expired or already been applied.'
+
+        action = ChatbotAction.query.get(action_id)
+        product = Product.query.get(action.product_id)
+        if not product:
+            db.session.commit()
+            return False, 'Product not found. The update was not processed.'
+        before = product.quantity_in_stock or 0
+        after = before + action.quantity
+        if after < 0:
+            db.session.commit()   # keep it consumed; the request can't be applied as stated
+            return False, f'Only {before} units of {product.name} are in stock now, so the update was not applied.'
+
+        product.quantity_in_stock = after
+        price = product.unit_price or 0
+        db.session.add(InventoryTransaction(
+            product_id=product.id, transaction_type='IN' if action.quantity > 0 else 'OUT',
+            quantity=abs(action.quantity), unit_price=price, total_price=abs(action.quantity) * price,
+            notes='Stock update via chatbot', created_by=user_id))
+        audit_service.record('stock.chatbot', 'product', product.id, f'{product.name}: {before} -> {after}')
+        db.session.commit()
+        return True, f'Successfully updated {product.name} stock from {before} to {after}.'
+    except Exception:
+        db.session.rollback()
+        logging.getLogger(__name__).exception('Chatbot stock update failed')
+        return False, 'Something went wrong updating stock. Nothing was changed.'
 
 class ChatbotService:
     def __init__(self):
@@ -144,7 +203,8 @@ class ChatbotService:
             }
         except Exception as e:
             db.session.rollback()
-            return {"success": False, "message": f"Error updating stock: {str(e)}"}
+            logging.getLogger(__name__).exception('Chatbot stock update failed')
+            return {"success": False, "message": "Something went wrong updating stock. Nothing was changed."}
     
     def _is_confirmation(self, message):
         """Check if the message is confirming a previous request"""

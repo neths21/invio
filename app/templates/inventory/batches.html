@@ -102,8 +102,8 @@
                                     {% else %}<span class="badge bg-secondary">No expiry</span>{% endif %}
                                 </td>
                                 <td class="text-end">
-                                    <form method="post" action="{{ url_for('ops.write_off_batch', batch_id=b.id) }}" class="d-inline"
-                                          onsubmit="return confirm('Write off batch {{ b.batch_number|e }}? {{ b.quantity }} unit(s) will be removed from stock.');">
+                                    <form method="post" action="{{ url_for('ops.write_off_batch', batch_id=b.id) }}" class="d-inline js-confirm-writeoff"
+                                          data-batch="{{ b.batch_number }}" data-units="{{ b.quantity }}">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Write off batch {{ b.batch_number }}">
                                             <i class="fa-solid fa-trash-can me-1"></i> Write off
@@ -126,4 +126,16 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.querySelectorAll('.js-confirm-writeoff').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+        // textContent-style string building: batch names never touch HTML or script parsing
+        const msg = 'Write off batch ' + f.dataset.batch + '? ' + f.dataset.units + ' unit(s) will be removed from stock.';
+        if (!confirm(msg)) e.preventDefault();
+    });
+});
+</script>
 {% endblock %}

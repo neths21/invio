@@ -186,3 +186,22 @@ class ProductBatch(db.Model):
 
     def __repr__(self):
         return f'<ProductBatch {self.batch_number}>'
+
+
+class LoginAttempt(db.Model):
+    """Failed login / registration attempts, used for throttling (works across serverless instances)."""
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(20), nullable=False)      # 'login_user', 'login_ip', 'register_ip'
+    key = db.Column(db.String(120), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class ChatbotAction(db.Model):
+    """A stock change proposed by the chatbot, awaiting confirmation. Single-use: once
+    `consumed` it can never be applied again, even if an old session cookie is replayed."""
+    id = db.Column(db.String(36), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    product_id = db.Column(db.Integer, db.ForeignKey('product.id'), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False)      # signed: negative removes stock
+    consumed = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

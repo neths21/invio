@@ -28,6 +28,7 @@ from app.services.email_service import EmailService
 from app.services import purchasing_service as po_service
 from app.services import insights_service
 from app.services import audit_service
+from app.services import chatbot_service as chatbot_actions
 from app.services.html_sanitizer import sanitize_json_fields
 from flask import current_app
 
@@ -86,6 +87,8 @@ def add_product():
                     flash("No barcode detected in the captured image.", "warning")
             except ValueError as e:
                 flash(f"Barcode decoding error: {e}", "danger")
+            except Exception:
+                flash("Barcode decoding error: the image could not be read.", "danger")
         
 
         # 2) Now proceed as before, using form.sku.data (either user‐typed or decoded)
@@ -488,12 +491,14 @@ def add_transaction():
             return render_template('inventory/transaction_form.html', form=form,
                                    title='Add Transaction', products=all_products)
 
+        # Sales are always priced from the product record; only purchase costs come from the form
+        unit_price = product.unit_price if kind == 'sale' else form.unit_price.data
         db.session.add(InventoryTransaction(
             product_id=product.id,
             transaction_type=kind,
             quantity=quantity,
-            unit_price=form.unit_price.data,
-            total_price=form.unit_price.data * quantity,
+            unit_price=unit_price,
+            total_price=unit_price * quantity,
             transaction_date=form.transaction_date.data,
             notes=form.notes.data,
             created_by=current_user.id
@@ -609,7 +614,15 @@ def update_purchase_order_status(order_id):
     elif new_status not in po_service.TRANSITIONS[order.status]:
         flash(f'A {order.status} order cannot be changed to {new_status}.', 'danger')
     else:
-        order.status = new_status
+        # Atomic claim: only one concurrent request can move the order out of its current status,
+        # so stock is received exactly once however many times the button is hit.
+        claimed = PurchaseOrder.query.filter_by(id=order.id, status=order.status).update(
+            {'status': new_status}, synchronize_session=False)
+        if not claimed:
+            db.session.rollback()
+            flash('This order was just changed by someone else. Reload and check its status.', 'warning')
+            return redirect(url_for('inventory.view_purchase_order', order_id=order_id))
+        db.session.refresh(order)
         if new_status == 'received':
             po_service.receive(order, current_user.id)
         audit_service.record('po.status', 'purchase_order', order.id, f'PO-{order.id:04d} -> {new_status}')
@@ -694,138 +707,47 @@ def chatbot():
 @sanitize_json_fields('response', 'message')
 def chatbot_api():
     """API endpoint for chatbot interactions"""
-    data = request.json
+    data = request.get_json(silent=True) or {}
     user_message = data.get('message', '')
-    
-    # Check if this is a confirmation for a pending update
-    confirmation_words = ["yes", "confirm", "approved", "ok", "okay", "sure", "go ahead", "do it", "y", "yep", "yeah"]
-    msg_lower = user_message.lower().strip()
-    is_confirmation = msg_lower in confirmation_words or any(
-        re.search(r'\b' + re.escape(word) + r'\b', msg_lower) for word in confirmation_words
-    )
-    
-    # If we have a pending update in session and the message is a confirmation
-    if is_confirmation and 'pending_stock_update' in session:
-        try:
-            # Get the pending update info
-            update_info = session.pop('pending_stock_update')
-            product_id = update_info['product_id']
-            quantity = update_info['quantity']
-            
-            # For operations other than 'add', adjust the quantity accordingly
-            if update_info['operation'] != 'add':
-                quantity = -quantity
-            
-            # Process the stock update directly without going through chatbot service
-            product = Product.query.get(product_id)
-            
-            if not product:
-                return jsonify({
-                    "success": False, 
-                    "message": "Product not found. The update was not processed."
-                })
-            
-            # Update stock
-            original_quantity = product.quantity_in_stock
-            product.quantity_in_stock += quantity
-            
-            # Create transaction record
-            transaction = InventoryTransaction(
-                product_id=product.id,
-                transaction_type="IN" if quantity > 0 else "OUT",
-                quantity=abs(quantity),
-                unit_price=product.unit_price,
-                total_price=abs(quantity) * product.unit_price,
-                notes=f"Stock update via chatbot",
-                created_by=current_user.id
-            )
-            
-            db.session.add(transaction)
-            db.session.commit()
-            
-            return jsonify({
-                "success": True,
-                "message": f"Successfully updated {product.name} stock from {original_quantity} to {product.quantity_in_stock}."
-            })
-            
-        except Exception as e:
-            db.session.rollback()
-            return jsonify({
-                "success": False, 
-                "message": f"Error updating stock: {str(e)}"
-            })
-    
+    if not isinstance(user_message, str) or not user_message.strip():
+        return jsonify({"success": False, "message": "Please type a message."}), 400
+    user_message = user_message[:500]   # bound cost and prompt size
+
+    # A bare "yes"/"ok"/... confirms the pending change; longer sentences never do
+    confirmation_words = {"yes", "confirm", "approved", "ok", "okay", "sure", "go ahead", "do it", "y", "yep", "yeah"}
+    is_confirmation = re.sub(r'[^\w\s]', '', user_message.lower()).strip() in confirmation_words
+
+    action_id = session.pop('pending_action_id', None)
+    if is_confirmation and action_id:
+        ok, message = chatbot_actions.confirm_action(action_id, current_user.id)
+        return jsonify({"success": ok, "message": message})
+
     # Otherwise, process message with chatbot service
     result = chatbot_service.process_message(user_message, current_user.id)
-    
-    # Store context in session if needed for confirmation flow
+
+    # Park the proposed change server-side; the session only holds its single-use id
     if result.get('needsConfirmation'):
-        session['pending_stock_update'] = {
-            'product_id': result['product']['id'],
-            'quantity': result['product']['quantity'],
-            'operation': result['product']['operation']
-        }
-    
+        qty = result['product']['quantity']
+        signed = qty if result['product']['operation'] == 'add' else -qty
+        try:
+            session['pending_action_id'] = chatbot_actions.propose_action(
+                current_user.id, result['product']['id'], signed)
+        except ValueError as e:
+            return jsonify({"response": str(e)})
+
     return jsonify(result)
 
 @inventory_bp.route('/chatbot/confirm', methods=['POST'])
 @login_required
 @sanitize_json_fields('response', 'message')
 def confirm_stock_update():
-    """Legacy endpoint for confirming stock updates - now handled by chatbot/api"""
-    data = request.json
-    confirmation = data.get('confirmation', False)
-    
-    if not confirmation or 'pending_stock_update' not in session:
-        return jsonify({
-            "success": False,
-            "message": "No pending stock update to confirm"
-        })
-    
-    # Get the same update info that would be used by chatbot/api
-    update_info = session.get('pending_stock_update')
-    product_id = update_info['product_id']
-    quantity = update_info['quantity']
-    
-    # For operations other than 'add', adjust the quantity accordingly
-    if update_info['operation'] != 'add':
-        quantity = -quantity
-    
-    # Process the stock update
-    product = Product.query.get(product_id)
-    
-    if not product:
-        return jsonify({"success": False, "message": "Product not found"})
-    
-    try:
-        # Update stock
-        original_quantity = product.quantity_in_stock
-        product.quantity_in_stock += quantity
-        
-        # Create transaction record
-        transaction = InventoryTransaction(
-            product_id=product.id,
-            transaction_type="IN" if quantity > 0 else "OUT",
-            quantity=abs(quantity),
-            unit_price=product.unit_price,
-            total_price=abs(quantity) * product.unit_price,
-            notes=f"Stock update via chatbot",
-            created_by=current_user.id
-        )
-        
-        db.session.add(transaction)
-        db.session.commit()
-        
-        # Remove from session after successful update
-        session.pop('pending_stock_update', None)
-        
-        return jsonify({
-            "success": True,
-            "message": f"Successfully updated {product.name} stock from {original_quantity} to {product.quantity_in_stock}."
-        })
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({"success": False, "message": f"Error updating stock: {str(e)}"})
+    """Legacy endpoint for confirming stock updates"""
+    data = request.get_json(silent=True) or {}
+    action_id = session.pop('pending_action_id', None)
+    if not data.get('confirmation', False) or not action_id:
+        return jsonify({"success": False, "message": "No pending stock update to confirm"})
+    ok, message = chatbot_actions.confirm_action(action_id, current_user.id)
+    return jsonify({"success": ok, "message": message})
 
 @inventory_bp.route('/analytics')
 @login_required

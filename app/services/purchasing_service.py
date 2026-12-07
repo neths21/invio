@@ -49,10 +49,10 @@ def parse_items(form_data):
             unit_price = float(form_data[f'items[{i}][unit_price]'])
         except (KeyError, ValueError):
             return [], f'Item {n} has an invalid product, quantity or price.'
-        if quantity < 1:
-            return [], f'Item {n}: quantity must be at least 1.'
-        if unit_price < 0:
-            return [], f'Item {n}: unit price cannot be negative.'
+        if not 1 <= quantity <= 1_000_000:
+            return [], f'Item {n}: quantity must be between 1 and 1,000,000.'
+        if not 0 <= unit_price <= 100_000_000 or unit_price != unit_price:
+            return [], f'Item {n}: unit price must be between 0 and 100,000,000.'
         if not Product.query.get(product_id):
             return [], f'Item {n}: that product no longer exists.'
         items.append({

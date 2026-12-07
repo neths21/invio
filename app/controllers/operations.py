@@ -52,6 +52,8 @@ def import_products():
         f = request.files.get('file')
         if not f or not f.filename:
             flash('Choose a CSV file to import.', 'danger')
+        elif not f.filename.lower().endswith('.csv'):
+            flash('Only .csv files can be imported.', 'danger')
         else:
             created, skipped, errors = ops_service.import_products(f.read(ops_service.MAX_IMPORT_BYTES + 1), current_user.id)
             result = {'created': created, 'skipped': skipped, 'errors': errors}

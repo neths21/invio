@@ -34,6 +34,9 @@ def create_app():
 
     # ─── 3) Core config from .env ───────────────────────────────────────────────
     app.config['SECRET_KEY']            = os.getenv('SECRET_KEY')
+    if not app.config['SECRET_KEY']:
+        raise RuntimeError('SECRET_KEY is not set. Add it to your environment (see README).')
+    app.config['MAX_CONTENT_LENGTH']    = 8 * 1024 * 1024   # reject oversized uploads/requests
     database_url                        = os.getenv('DATABASE_URL')
     if database_url.startswith('postgres://'):
         database_url = database_url.replace('postgres://', 'postgresql://', 1)
@@ -68,6 +71,23 @@ def create_app():
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
     app.config['SESSION_COOKIE_SECURE'] = bool(os.getenv('VERCEL') or os.getenv('SESSION_COOKIE_SECURE'))
+    app.config['REMEMBER_COOKIE_HTTPONLY'] = True
+    app.config['REMEMBER_COOKIE_SAMESITE'] = 'Lax'
+    app.config['REMEMBER_COOKIE_SECURE'] = app.config['SESSION_COOKIE_SECURE']
+
+    @app.after_request
+    def security_headers(resp):
+        resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        resp.headers.setdefault('X-Frame-Options', 'DENY')
+        resp.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        if request.endpoint and request.endpoint != 'static':
+            resp.headers.setdefault('Cache-Control', 'no-store')   # keep inventory data out of shared caches
+        return resp
+
+    @app.errorhandler(413)
+    def too_large(err):
+        flash('That upload is too large.', 'danger')
+        return redirect(request.referrer or url_for('main.index'))
 
     @app.errorhandler(CSRFError)
     def handle_csrf_error(err):

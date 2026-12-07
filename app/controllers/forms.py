@@ -4,7 +4,7 @@ from wtforms import (
     TextAreaField, FloatField, IntegerField, SelectField,
     DateTimeField
 )
-from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, ValidationError, InputRequired
+from wtforms.validators import Regexp, DataRequired, Email, EqualTo, Length, NumberRange, Optional, ValidationError, InputRequired
 from datetime import datetime
 from app.models.models import Product
 from wtforms.fields import DateTimeLocalField
@@ -16,21 +16,22 @@ class LoginForm(FlaskForm):
     submit = SubmitField('Log In')
 
 class RegisterForm(FlaskForm):
-    username = StringField('Username', validators=[DataRequired(), Length(min=3, max=64)])
-    email = StringField('Email', validators=[DataRequired(), Email()])
-    password = PasswordField('Password', validators=[DataRequired(), Length(min=6)])
+    username = StringField('Username', validators=[DataRequired(), Length(min=3, max=64),
+        Regexp(r'^[A-Za-z0-9_.-]+$', message='Use only letters, numbers, dots, dashes and underscores.')])
+    email = StringField('Email', validators=[DataRequired(), Email(), Length(max=120)])
+    password = PasswordField('Password', validators=[DataRequired(), Length(min=8, max=128)])
     confirm_password = PasswordField('Confirm Password', validators=[DataRequired(), EqualTo('password')])
     submit = SubmitField('Register')
 
 # Inventory forms
 class ProductForm(FlaskForm):
     name = StringField('Product Name', validators=[DataRequired(), Length(max=100)])
-    description = TextAreaField('Description')
+    description = TextAreaField('Description', validators=[Optional(), Length(max=2000)])
     sku = StringField('SKU', validators=[DataRequired(), Length(max=50)])
-    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0)])
-    quantity_in_stock = IntegerField('Quantity in Stock', validators=[InputRequired(), NumberRange(min=0)])
-    reorder_level = IntegerField('Reorder Level', validators=[InputRequired(), NumberRange(min=0)])
-    reorder_quantity = IntegerField('Reorder Quantity', validators=[DataRequired(), NumberRange(min=1)])
+    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0, max=100000000)])
+    quantity_in_stock = IntegerField('Quantity in Stock', validators=[InputRequired(), NumberRange(min=0, max=1000000)])
+    reorder_level = IntegerField('Reorder Level', validators=[InputRequired(), NumberRange(min=0, max=1000000)])
+    reorder_quantity = IntegerField('Reorder Quantity', validators=[DataRequired(), NumberRange(min=1, max=1000000)])
     category_id = SelectField('Category', validators=[DataRequired()], coerce=int)
     supplier_id = SelectField('Supplier', validators=[DataRequired()], coerce=int)
     submit = SubmitField('Save')
@@ -71,10 +72,10 @@ class InventoryTransactionForm(FlaskForm):
                                        ('sale', 'Sale (stock out)')
                                    ],
                                    validators=[DataRequired()])
-    quantity = IntegerField('Quantity', validators=[DataRequired(), NumberRange(min=1)])
-    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0)])
+    quantity = IntegerField('Quantity', validators=[DataRequired(), NumberRange(min=1, max=1000000)])
+    unit_price = FloatField('Unit Price', validators=[InputRequired(), NumberRange(min=0, max=100000000)])
     transaction_date = DateTimeLocalField('Transaction Date', default=datetime.now, validators=[DataRequired()])
-    notes = TextAreaField('Notes', validators=[Optional()])
+    notes = TextAreaField('Notes', validators=[Optional(), Length(max=1000)])
     submit = SubmitField('Save')
 
 class PurchaseOrderForm(FlaskForm):
@@ -90,5 +91,5 @@ class PurchaseOrderForm(FlaskForm):
                         ],
                         default='pending',
                         validators=[DataRequired()])
-    notes = TextAreaField('Notes', validators=[Optional()])
+    notes = TextAreaField('Notes', validators=[Optional(), Length(max=1000)])
     submit = SubmitField('Save')

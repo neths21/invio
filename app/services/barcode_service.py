@@ -1,23 +1,43 @@
 # app/services/barcode_service.py
 
 import base64
+import binascii
 from io import BytesIO
 from PIL import Image
 from pyzbar.pyzbar import decode
 
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+ALLOWED_FORMATS = {"PNG", "JPEG", "WEBP"}
+
+# Refuse decompression bombs instead of just warning about them
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+
 
 def decode_base64_image(data_url: str) -> Image.Image:
     """
-    Given a data URL (e.g. "data:image/png;base64,...."), return a PIL Image.
+    Given an image data URL (e.g. "data:image/png;base64,...."), return a verified PIL Image.
+    Only PNG/JPEG/WEBP under 5 MB are accepted; anything else is rejected.
     """
-    # Split off the header (e.g. "data:image/png;base64,")
     try:
         header, encoded = data_url.split(",", 1)
     except ValueError:
         raise ValueError("Invalid data URI format for barcode image")
 
-    image_data = base64.b64decode(encoded)
-    return Image.open(BytesIO(image_data))
+    if not header.startswith("data:image/") or ";base64" not in header:
+        raise ValueError("Barcode image must be a base64 image")
+    if len(encoded) > MAX_IMAGE_BYTES * 4 // 3 + 4:
+        raise ValueError("Barcode image is too large")
+
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        probe = Image.open(BytesIO(raw))
+        if probe.format not in ALLOWED_FORMATS:
+            raise ValueError("Unsupported image type")
+        probe.verify()                      # catches truncated / malformed files
+        return Image.open(BytesIO(raw))     # verify() consumes the image, so reopen
+    except (binascii.Error, OSError, Image.DecompressionBombError, SyntaxError):
+        raise ValueError("The file is not a valid image")
 
 
 def extract_barcode_text_from_pil_image(pil_img: Image.Image) -> str | None:
@@ -29,13 +49,12 @@ def extract_barcode_text_from_pil_image(pil_img: Image.Image) -> str | None:
     if not barcodes:
         return None
 
-    # If multiple barcodes are present, just return the first one’s data
     barcode_bytes = barcodes[0].data
     try:
-        return barcode_bytes.decode("utf-8")
+        text = barcode_bytes.decode("utf-8")
     except Exception:
-        # In case it isn’t UTF-8 encoded, decode as latin‐1 or raw
-        return barcode_bytes.decode("latin1", errors="ignore")
+        text = barcode_bytes.decode("latin1", errors="ignore")
+    return text[:50]    # SKU column limit
 
 
 def decode_dataurl_to_barcode_text(data_url: str) -> str | None:
@@ -43,9 +62,5 @@ def decode_dataurl_to_barcode_text(data_url: str) -> str | None:
     Convenience wrapper: take a data URL, convert to PIL, then decode.
     Returns the decoded text if successful, or None if no barcode was found.
     """
-    try:
-        pil_img = decode_base64_image(data_url)
-    except Exception as e:
-        raise ValueError(f"Unable to decode data URL into image: {e}")
-
+    pil_img = decode_base64_image(data_url)   # raises ValueError with a safe message
     return extract_barcode_text_from_pil_image(pil_img)
