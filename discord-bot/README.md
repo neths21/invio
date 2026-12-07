@@ -9,6 +9,12 @@ This Discord bot allows you to manage your inventory system directly from Discor
 - **Inventory Queries**: Check inventory levels, search for products, and view low stock alerts
 - **AI-Powered Responses**: Get intelligent responses to inventory-related questions
 
+## Who can change stock
+
+Anyone can ask the bot questions, but only Discord users whose numeric ID is listed in the
+`DISCORD_ADMIN_IDS` environment variable (comma separated) can add or remove stock. If it is unset, the bot is
+read-only. Enable Developer Mode in Discord, right-click your name and choose Copy User ID to find yours.
+
 ## Commands
 
 - `!inventory [query]` - Check inventory levels or ask general inventory questions

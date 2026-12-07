@@ -13,6 +13,18 @@
     </div>
 </div>
 
+<div class="card mb-3">
+    <div class="card-header">
+        <h5><i class="fa-solid fa-wand-magic-sparkles me-2"></i>This week</h5>
+        <span class="badge {{ 'bg-primary' if briefing.ai else 'bg-secondary' }} ms-auto">{{ 'AI briefing' if briefing.ai else 'Summary' }}</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        {% for b in briefing.bullets %}
+        <li class="list-group-item">{{ b }}</li>
+        {% endfor %}
+    </ul>
+</div>
+
 <div class="kpi-grid">
     <div class="kpi">
         <div class="kpi-top"><span class="kpi-label">Stock value</span><span class="kpi-icon"><i class="fa-solid fa-vault"></i></span></div>

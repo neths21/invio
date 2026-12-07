@@ -768,24 +768,44 @@ def analytics_view():
         ml_results_json=js_results  # list of simple dicts for Chart.js
     )
 
+def _cooldown(action, seconds):
+    """True if `action` already ran within `seconds` (tracked in the audit log, so it survives restarts)."""
+    from app.models.models import AuditLog
+    from datetime import timedelta
+    return AuditLog.query.filter(
+        AuditLog.action == action,
+        AuditLog.created_at >= datetime.utcnow() - timedelta(seconds=seconds)
+    ).first() is not None
+
+
 @inventory_bp.route('/analytics/run', methods=['POST'])
 @login_required
 def analytics_run():
+    # Each run makes one AI call per product, so don't let it be hammered
+    if _cooldown('analytics.run', 60):
+        return jsonify(success=False, error='Analysis ran a moment ago. Wait a minute and try again.'), 429
+    audit_service.record('analytics.run', 'analytics', None, 'analysis started')
+    db.session.commit()
     AnalysisService.run_ml_analysis()
     return jsonify(success=True)
 
 @inventory_bp.route('/analytics/email', methods=['POST'])
 @login_required
 def analytics_email():
-    # generate or load results
+    # This emails every registered user, so it is admin-only and rate limited
+    if not current_user.is_admin:
+        return jsonify(success=False, error='Only administrators can email the report.'), 403
+    if _cooldown('analytics.email', 300):
+        return jsonify(success=False, error='The report was sent recently. Wait a few minutes before sending again.'), 429
     results = AnalysisService.get_latest_results()
     if not results:
         results = AnalysisService.run_ml_analysis()
     run_date = datetime.utcnow()
 
-    # send email
     try:
         EmailService.send_analytics_report(results, run_date)
+        audit_service.record('analytics.email', 'analytics', None, 'report emailed to all users')
+        db.session.commit()
         return jsonify(success=True)
     except Exception:
         current_app.logger.exception("Failed to send analytics emails")
@@ -809,7 +829,6 @@ def insights_draft_orders():
     if orders:
         audit_service.record('po.auto_draft', 'purchase_order', None, f'{len(orders)} draft order(s) from suggestions')
         db.session.commit()
-    if orders:
         flash(f'Created {len(orders)} draft purchase order(s). Review and approve them below.', 'success')
         return redirect(url_for('inventory.purchase_orders'))
     flash('Nothing to order: no low-stock products without an open purchase order.', 'info')

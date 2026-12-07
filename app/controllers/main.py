@@ -12,6 +12,8 @@ main_bp = Blueprint('main', __name__)
 def index():
     # Get the time period filter from query parameters (default to 'week')
     time_period = request.args.get('period', 'week')
+    if time_period not in ('today', 'week', 'month', 'year'):
+        time_period = 'week'   # whitelist: unknown values fall back instead of crashing
     
     # Get counts for dashboard
     product_count = Product.query.count()

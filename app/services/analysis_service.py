@@ -1,28 +1,13 @@
-import logging
-from concurrent.futures import ThreadPoolExecutor
-import os
 import uuid
 from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
-import google.generativeai as genai
 from sqlalchemy import text, func
 from sklearn.cluster import KMeans
-from dotenv import load_dotenv
 
 from app import db
 from app.models.models import MLResult
-
-# Load your Gemini key once
-load_dotenv()
-_api_key = os.getenv("GEMINI_API_KEY")
-if _api_key:
-    genai.configure(api_key=_api_key)
-    _model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest"))
-else:
-    # No key configured: analytics still works, using rule-based summaries.
-    _model = None
 
 
 class AnalysisService:
@@ -121,40 +106,22 @@ class AnalysisService:
         else:
             feat["popularity_index"] = 1
 
-        # 6) Generate AI summaries
-        def _make_summary(r):
-            prompt = (
-                f"You are an inventory analytics assistant. Use ONLY these facts:\n"
-                f"• Product: {r.product_name} (ID {r.product_id})\n"
-                f"• Category: {r.category_name}\n"
-                f"• Supplier: {r.supplier_name}\n"
-                f"• Popularity Index (1→3): {r.popularity_index}\n"
-                f"• Current Stock: {r.current_stock}\n"
-                f"• Reorder Level: {r.reorder_level}\n"
-                f"• Stock In (last {days}d): {r.stock_in}\n"
-                f"• Stock Out (last {days}d): {r.stock_out}\n"
-                f"• Predicted Days Until Reorder: {r.predicted_days_until_reorder:.1f}\n\n"
-                "Write a 2–3 sentence summary. "
-                "If Predicted Days Until Reorder is 0, say “This product needs restocking immediately.”"
-            )
-            if _model is not None:
-                try:
-                    return _model.generate_content(prompt, request_options={"timeout": 30}).text.strip()
-                except Exception as e:
-                    logging.getLogger(__name__).warning("Gemini summary failed (%s); using fallback", type(e).__name__)
-            if r.predicted_days_until_reorder <= 0:
-                return "This product needs restocking immediately."
-            return (
-                f"{r.product_name} has {int(r.current_stock)} in stock "
-                f"(reorder level {int(r.reorder_level)}). Over the last {days} days "
-                f"{int(r.stock_in)} units came in and {int(r.stock_out)} went out. "
-                f"Predicted days until reorder: {r.predicted_days_until_reorder:.1f}."
-            )
+        # 6) Plain-language summary per product. Deterministic on purpose: the model would only
+        # restate these same numbers, so no API call per product. The AI briefing on the
+        # Insights page covers the cross-product view.
+        labels = {1: "slow mover", 2: "steady mover", 3: "fast mover"}
 
-        # Summaries are independent network calls, so run them in parallel
-        rows = [r for _, r in feat.iterrows()]
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            feat["ai_summary"] = list(pool.map(_make_summary, rows))
+        def _make_summary(r):
+            if r.predicted_days_until_reorder <= 0:
+                return (f"Restock now: {int(r.current_stock)} in stock, at or below the reorder level "
+                        f"of {int(r.reorder_level)}. {int(r.stock_out)} units sold in the last {days} days.")
+            if r.stock_out == 0:
+                return (f"No sales in the last {days} days; {int(r.current_stock)} units on hand. "
+                        f"No reorder needed soon.")
+            return (f"{labels.get(int(r.popularity_index), 'mover').capitalize()}: {int(r.stock_out)} sold in "
+                    f"{days} days. About {r.predicted_days_until_reorder:.0f} days until the reorder level.")
+
+        feat["ai_summary"] = [_make_summary(r) for _, r in feat.iterrows()]
 
         # 7) Prepare ORM objects & bulk-save
         results = []

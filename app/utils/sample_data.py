@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash
 from app import db, create_app
@@ -7,11 +8,15 @@ from app.models.models import User, Supplier, Category, Product, InventoryTransa
 
 def load_sample_data():
     """Load sample data into the database"""
+    # Passwords come from the environment, or are generated and shown once. Never hard-code them.
+    admin_pw = os.getenv("SAMPLE_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
+    user_pw = os.getenv("SAMPLE_USER_PASSWORD") or secrets.token_urlsafe(12)
+
     # Create admin user
     admin_user = User(
         username="admin",
         email="admin@example.com",
-        password_hash=generate_password_hash("admin123"),
+        password_hash=generate_password_hash(admin_pw, method="pbkdf2:sha256:600000"),
         is_admin=True
     )
     db.session.add(admin_user)
@@ -20,7 +25,7 @@ def load_sample_data():
     user = User(
         username="user",
         email="user@example.com",
-        password_hash=generate_password_hash("user123"),
+        password_hash=generate_password_hash(user_pw, method="pbkdf2:sha256:600000"),
         is_admin=False
     )
     db.session.add(user)
@@ -128,6 +133,10 @@ def load_sample_data():
     db.session.commit()
     
     print("Sample data loaded successfully!")
+    if not os.getenv("SAMPLE_ADMIN_PASSWORD"):
+        print(f"Generated admin password (shown once, store it now): {admin_pw}")
+    if not os.getenv("SAMPLE_USER_PASSWORD"):
+        print(f"Generated user password (shown once, store it now): {user_pw}")
 
 if __name__ == "__main__":
     app = create_app()

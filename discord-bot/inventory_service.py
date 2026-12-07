@@ -202,10 +202,10 @@ class InventoryService:
             
             return result
         except Exception as e:
-            logger.error(f"Error updating stock: {e}")
+            logger.exception("Error updating stock")
             return {
                 "success": False,
-                "message": f"Error updating stock: {str(e)}"
+                "message": "Something went wrong updating stock. Nothing was changed."
             }
     
     def search_products(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:

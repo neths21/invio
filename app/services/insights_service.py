@@ -228,3 +228,71 @@ def supplier_scorecards():
             'spend': sum(o.total_amount or 0 for o in received),
         })
     return sorted(cards, key=lambda c: (c['on_time_pct'] is None, -(c['on_time_pct'] or 0)))
+
+
+# ── AI weekly briefing ─────────────────────────────────────────────────────────
+_briefing_cache = {}          # facts-hash -> (timestamp, bullets)
+_BRIEFING_TTL = 3600
+_AI_FAILURES = ("The AI", "Unable to")
+
+
+def _briefing_facts(d):
+    """Short, factual lines taken from build_insights() output."""
+    facts = []
+    if d['dead']:
+        top = ', '.join(f"{i['product'].name} (Rs {i['stock_value']:,.0f} tied up, {i['stock']} units)" for i in d['dead'][:3])
+        facts.append(f"Dead stock, no sales in {d['dead_days']} days: {len(d['dead'])} products worth Rs {d['dead_value']:,.0f}. Largest: {top}.")
+    if d['at_risk']:
+        top = ', '.join(f"{i['product'].name} ({i['cover_days']:.0f} days left)" for i in d['at_risk'][:4])
+        facts.append(f"Running out within 14 days at current sales: {top}.")
+    if d['suggestions']:
+        total = sum(s['total'] for s in d['suggestions'])
+        facts.append(f"{len(d['suggestions'])} supplier order(s) are due, about Rs {total:,.0f} in total, covering "
+                     f"{sum(len(s['lines']) for s in d['suggestions'])} low-stock products.")
+    rising = [i for i in d['items'] if i['trend'] == 'rising' and i['units_sold'] > 0][:3]
+    if rising:
+        facts.append("Demand rising: " + ', '.join(i['product'].name for i in rising) + ".")
+    falling = [i for i in d['items'] if i['trend'] == 'falling' and i['stock'] > 0][:3]
+    if falling:
+        facts.append("Demand falling: " + ', '.join(i['product'].name for i in falling) + ".")
+    slow = [c for c in d['scorecards'] if c['on_time_pct'] is not None and c['on_time_pct'] < 70]
+    if slow:
+        facts.append("Unreliable suppliers (under 70% on time): " +
+                     ', '.join(f"{c['supplier'].name} ({c['on_time_pct']:.0f}%)" for c in slow[:3]) + ".")
+    return facts
+
+
+def build_briefing(d):
+    """Return {'bullets': [...], 'ai': bool}: what to do this week, from the insight facts.
+
+    One Gemini call (cached for an hour per set of facts); falls back to the facts themselves
+    when no API key is set or the call fails.
+    """
+    import hashlib, time
+    from app.services.ai_service import AIService
+
+    facts = _briefing_facts(d)
+    if not facts:
+        return {'bullets': ['Nothing needs attention right now.'], 'ai': False}
+
+    key = hashlib.sha1('\n'.join(facts).encode()).hexdigest()
+    cached = _briefing_cache.get(key)
+    if cached and time.time() - cached[0] < _BRIEFING_TTL:
+        return {'bullets': cached[1], 'ai': True}
+
+    service = AIService()
+    if service.api_key:
+        prompt = (
+            "You are an inventory manager's assistant. From ONLY the facts below, write the 3 to 5 most "
+            "important actions for this week, most urgent first. One short line each, starting with '- '. "
+            "Be specific: name products and suppliers, and say what to do (reorder, discount, chase, review). "
+            "Use the rupee sign for money. Do not invent numbers or add anything not in the facts.\n\nFacts:\n"
+            + '\n'.join(f"- {f}" for f in facts)
+        )
+        text = (service._generate_content(prompt) or '').strip()
+        bullets = [l.lstrip('-* ').strip() for l in text.splitlines() if l.strip().startswith(('-', '*'))]
+        if bullets and not text.startswith(_AI_FAILURES):
+            bullets = [b.replace('**', '').replace('Rs ', '\u20b9') for b in bullets][:5]
+            _briefing_cache[key] = (time.time(), bullets)
+            return {'bullets': bullets, 'ai': True}
+    return {'bullets': [f.replace('Rs ', '\u20b9') for f in facts], 'ai': False}

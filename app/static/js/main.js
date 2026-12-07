@@ -438,11 +438,11 @@
                 analyse.disabled = true;
                 analyse.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Running analysis';
                 fetch(window.analysisRunUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
-                    .then(r => { if (!r.ok) throw new Error('Server returned ' + r.status); return r.json(); })
-                    .then(d => { if (!d.success) throw new Error('Analysis failed'); window.location.reload(); })
+                    .then(r => r.json().catch(() => ({})).then(d => { if (!r.ok) throw new Error(d.error || 'Server returned ' + r.status); return d; }))
+                    .then(d => { if (!d.success) throw new Error(d.error || 'Analysis failed'); window.location.reload(); })
                     .catch(err => {
                         console.error(err);
-                        toast.show('Analysis failed. Check the server logs for details.', 'Analysis', 'error');
+                        toast.show(err.message || 'Analysis failed. Check the server logs for details.', 'Analysis', 'error');
                         analyse.disabled = false;
                         analyse.innerHTML = label;
                     });
@@ -460,7 +460,7 @@
                         if (!d.success) throw new Error(d.error || 'Unknown error');
                         toast.show('Report emailed to all users.', 'Sent', 'success');
                     })
-                    .catch(err => { console.error(err); toast.show('Failed to send the report email.', 'Email', 'error'); })
+                    .catch(err => { console.error(err); toast.show(err.message || 'Failed to send the report email.', 'Email', 'error'); })
                     .finally(() => { email.disabled = false; email.innerHTML = label; });
             });
         }

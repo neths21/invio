@@ -10,7 +10,7 @@ auth_bp = Blueprint('auth', __name__)
 
 # Configure Werkzeug to use a simpler hashing method that produces shorter hashes
 # Method 'pbkdf2:sha256:150000' produces shorter hashes than the default scrypt
-HASH_METHOD = 'pbkdf2:sha256:150000'
+HASH_METHOD = 'pbkdf2:sha256:600000'
 
 @login_manager.user_loader
 def load_user(user_id):

@@ -80,15 +80,17 @@ Requires Python 3.10+ and a PostgreSQL database (a free [Neon](https://neon.tech
 - **`ERROR: Missing required env vars`**: one of the five required variables is missing from `.env`.
 - **AI features say "not configured"**: set `GEMINI_API_KEY`. If you get a 404 from Google, set `GEMINI_MODEL` to a model your key supports.
 
-## Default Login Credentials
+## Logins
 
-- Admin:
-  - Username: admin
-  - Password: admin123
+There are no default passwords. `python -m app.utils.sample_data` creates `admin` and `user` accounts with
+random passwords that it prints once (or set `SAMPLE_ADMIN_PASSWORD` / `SAMPLE_USER_PASSWORD` before running it).
+To set or rotate a password later:
 
-- Regular User:
-  - Username: user
-  - Password: user123
+```
+python -m app.utils.reset_password admin
+```
+
+It asks for the new password without showing it. Rotate or delete the sample accounts before deploying.
 
 ## License
 

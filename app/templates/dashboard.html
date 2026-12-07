@@ -175,8 +175,8 @@
         {% if ai_alerts %}
         <div class="card">
             <div class="card-header justify-content-between">
-                <h5>AI insights</h5>
-                <a href="{{ url_for('inventory.analytics_view') }}" class="btn btn-sm btn-outline-secondary">Analytics</a>
+                <h5>Needs attention</h5>
+                <a href="{{ url_for('inventory.insights') }}" class="btn btn-sm btn-outline-secondary">Insights</a>
             </div>
             <div>
                 {% for r in ai_alerts %}
